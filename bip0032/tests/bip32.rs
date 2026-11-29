@@ -1,6 +1,6 @@
 use bip0032::{
-    ChildNumber, DerivationPath, ErrorKind, ExtendedKeyPayload, ExtendedPrivateKey,
-    ExtendedPublicKey, KnownVersion, Version,
+    DerivationPath, ExtendedKeyPayload, ExtendedPrivateKey, ExtendedPublicKey, KnownVersion,
+    Version,
     curve::{CurvePrivateKey, CurvePublicKey, TweakableKey, secp256k1::*},
 };
 
