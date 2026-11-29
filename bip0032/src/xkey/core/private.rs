@@ -35,12 +35,7 @@ impl<C: Curve> ExtendedPrivateKey<C> {
     {
         let (master_key, chain_code) = derive_master_key_parts(C::HMAC_KEY, seed);
 
-        let meta = ExtendedKeyMetadata {
-            depth: 0,
-            parent_fingerprint: [0u8; 4],
-            child_number: 0,
-            chain_code: *chain_code,
-        };
+        let meta = ExtendedKeyMetadata::master(*chain_code);
 
         let private_key =
             <C::PrivateKey as CurvePrivateKey>::from_bytes(&master_key).map_err(|err| {
@@ -66,16 +61,16 @@ impl<C: Curve> ExtendedPrivateKey<C> {
 
     /// Returns the child number used to derive this key (zero for the master key).
     pub const fn child_number(&self) -> ChildNumber {
-        ChildNumber::from_bytes(self.meta.child_number.to_be_bytes())
+        self.meta.child_number
     }
 
     /// Returns the fingerprint of the parent's key.
-    pub fn parent_fingerprint(&self) -> [u8; 4] {
+    pub const fn parent_fingerprint(&self) -> [u8; 4] {
         self.meta.parent_fingerprint
     }
 
     /// Returns the chain code for this key.
-    pub fn chain_code(&self) -> [u8; 32] {
+    pub const fn chain_code(&self) -> [u8; 32] {
         self.meta.chain_code
     }
 
@@ -138,7 +133,7 @@ where
         let meta = ExtendedKeyMetadata {
             depth,
             parent_fingerprint,
-            child_number: child.into(),
+            child_number: child,
             chain_code: *right,
         };
 

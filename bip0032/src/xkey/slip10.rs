@@ -56,12 +56,7 @@ where
         loop {
             match <C::PrivateKey as CurvePrivateKey>::from_bytes(&left) {
                 Ok(private_key) => {
-                    let meta = ExtendedKeyMetadata {
-                        depth: 0,
-                        parent_fingerprint: [0u8; 4],
-                        child_number: 0,
-                        chain_code: *right,
-                    };
+                    let meta = ExtendedKeyMetadata::master(*right);
                     return Ok(Self { meta, private_key });
                 },
                 Err(_) => {
@@ -110,7 +105,7 @@ where
                     let meta = ExtendedKeyMetadata {
                         depth,
                         parent_fingerprint,
-                        child_number: ChildNumber::from(child).into(),
+                        child_number: child.into(),
                         chain_code: *right,
                     };
 
@@ -197,7 +192,7 @@ where
                     let meta = ExtendedKeyMetadata {
                         depth,
                         parent_fingerprint,
-                        child_number: child.into(),
+                        child_number: child,
                         chain_code: *right,
                     };
 
@@ -278,7 +273,7 @@ where
                     let meta = ExtendedKeyMetadata {
                         depth,
                         parent_fingerprint,
-                        child_number: child.into(),
+                        child_number: child,
                         chain_code: *right,
                     };
 

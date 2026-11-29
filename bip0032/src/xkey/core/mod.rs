@@ -8,21 +8,33 @@ mod private;
 mod public;
 
 pub use self::{private::ExtendedPrivateKey, public::ExtendedPublicKey};
+use crate::path::ChildNumber;
 
 /// Common metadata for extended keys (depth, parent link, and chain code).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ExtendedKeyMetadata {
     pub(crate) depth: u8,
     pub(crate) parent_fingerprint: [u8; 4],
-    pub(crate) child_number: u32,
+    pub(crate) child_number: ChildNumber,
     pub(crate) chain_code: [u8; 32],
+}
+
+impl ExtendedKeyMetadata {
+    pub(crate) const fn master(chain_code: [u8; 32]) -> Self {
+        Self {
+            depth: 0,
+            parent_fingerprint: [0u8; 4],
+            child_number: ChildNumber::from_bytes([0u8; 4]),
+            chain_code,
+        }
+    }
 }
 
 impl Zeroize for ExtendedKeyMetadata {
     fn zeroize(&mut self) {
         self.depth = 0;
         self.parent_fingerprint = [0u8; 4];
-        self.child_number = 0;
+        self.child_number = ChildNumber::from_bytes([0u8; 4]);
         self.chain_code.zeroize();
     }
 }

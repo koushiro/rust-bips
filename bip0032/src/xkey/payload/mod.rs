@@ -10,6 +10,7 @@ mod version;
 pub use self::version::{KnownVersion, Version};
 use crate::{
     error::{Error, ErrorKind, Result},
+    path::ChildNumber,
     xkey::core::ExtendedKeyMetadata,
 };
 
@@ -49,7 +50,7 @@ impl ExtendedKeyPayload {
         out[..4].copy_from_slice(&self.version.to_bytes());
         out[4] = self.meta.depth;
         out[5..9].copy_from_slice(&self.meta.parent_fingerprint);
-        out[9..13].copy_from_slice(&self.meta.child_number.to_be_bytes());
+        out[9..13].copy_from_slice(&self.meta.child_number.to_bytes());
         out[13..45].copy_from_slice(&self.meta.chain_code);
         out[45..78].copy_from_slice(&self.key_data);
         out
@@ -122,9 +123,9 @@ pub(crate) fn parse_payload(data: &[u8]) -> Result<ExtendedKeyPayload> {
     let mut raw_parent_fingerprint = [0u8; 4];
     raw_parent_fingerprint.copy_from_slice(&data[5..9]);
 
-    let mut child_number_bytes = [0u8; 4];
-    child_number_bytes.copy_from_slice(&data[9..13]);
-    let child_number = u32::from_be_bytes(child_number_bytes);
+    let mut raw_child_number = [0u8; 4];
+    raw_child_number.copy_from_slice(&data[9..13]);
+    let child_number = ChildNumber::from_bytes(raw_child_number);
 
     if depth == 0 {
         if raw_parent_fingerprint != [0u8; 4] {
@@ -144,6 +145,7 @@ pub(crate) fn parse_payload(data: &[u8]) -> Result<ExtendedKeyPayload> {
                 ),
             ));
         }
+        let child_number = u32::from(child_number);
         if child_number != 0 {
             return Err(Error::new(
                 ErrorKind::InvalidPayload,

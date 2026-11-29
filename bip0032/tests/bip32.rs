@@ -1,3 +1,5 @@
+#![cfg(any(feature = "k256", feature = "secp256k1"))]
+
 use bip0032::{
     ChildNumber, DerivationPath, ErrorKind, ExtendedKeyPayload, ExtendedPrivateKey,
     ExtendedPublicKey, KnownVersion, Version,

@@ -1,11 +1,37 @@
-#![cfg(all(feature = "slip10", feature = "k256"))]
+#![cfg(all(feature = "slip10", any(feature = "k256", feature = "secp256k1")))]
 
-use bip0032::curve::secp256k1::{K256Backend, Secp256k1Curve};
+use bip0032::curve::secp256k1::*;
 
 mod common;
 use common::{Case, assert_nonhardened_private_case, assert_nonhardened_public_case};
 
-type Curve = Secp256k1Curve<K256Backend>;
+type Curve<B> = Secp256k1Curve<B>;
+
+fn run_private_cases<B: Secp256k1Backend>(seed: &str, cases: &[Case]) {
+    for case in cases {
+        assert_nonhardened_private_case::<Curve<B>>(seed, case);
+    }
+}
+
+fn run_private_cases_for_all_backends(seed: &str, cases: &[Case]) {
+    #[cfg(feature = "k256")]
+    run_private_cases::<K256Backend>(seed, cases);
+    #[cfg(feature = "secp256k1")]
+    run_private_cases::<Secp256k1FfiBackend>(seed, cases);
+}
+
+fn run_public_cases<B: Secp256k1Backend>(seed: &str, cases: &[Case]) {
+    for case in cases {
+        assert_nonhardened_public_case::<Curve<B>>(seed, case);
+    }
+}
+
+fn run_public_cases_for_all_backends(seed: &str, cases: &[Case]) {
+    #[cfg(feature = "k256")]
+    run_public_cases::<K256Backend>(seed, cases);
+    #[cfg(feature = "secp256k1")]
+    run_public_cases::<Secp256k1FfiBackend>(seed, cases);
+}
 
 #[test]
 fn slip10_secp256k1_vector_1() {
@@ -56,9 +82,7 @@ fn slip10_secp256k1_vector_1() {
         },
     ];
 
-    for case in &cases {
-        assert_nonhardened_private_case::<Curve>(seed, case);
-    }
+    run_private_cases_for_all_backends(seed, &cases);
 }
 
 #[test]
@@ -109,10 +133,23 @@ fn slip10_secp256k1_vector_2() {
             public: "024d902e1a2fc7a8755ab5b694c575fce742c48d9ff192e63df5193e4c7afe1f9c",
         },
     ];
+    run_private_cases_for_all_backends(seed, &cases);
 
-    for case in &cases {
-        assert_nonhardened_private_case::<Curve>(seed, case);
-    }
-
-    assert_nonhardened_public_case::<Curve>(seed, &cases[1]);
+    let cases = [
+        Case {
+            path: "m",
+            fingerprint: "00000000",
+            chain_code: "60499f801b896d83179a4374aeb7822aaeaceaa0db1f85ee3e904c4defbd9689",
+            private: "4b03d6fc340455b363f51020ad3ecca4f0850280cf436c70c727923f6db46c3e",
+            public: "03cbcaa9c98c877a26977d00825c956a238e8dddfbd322cce4f74b0b5bd6ace4a7",
+        },
+        Case {
+            path: "m/0",
+            fingerprint: "bd16bee5",
+            chain_code: "f0909affaa7ee7abe5dd4e100598d4dc53cd709d5a5c2cac40e7412f232f7c9c",
+            private: "abe74a98f6c7eabee0428f53798f0ab8aa1bd37873999041703c742f15ac7e1e",
+            public: "02fc9e5af0ac8d9b3cecfe2a888e2117ba3d089d8585886c9c826b6b22a98d12ea",
+        },
+    ];
+    run_public_cases_for_all_backends(seed, &cases);
 }
