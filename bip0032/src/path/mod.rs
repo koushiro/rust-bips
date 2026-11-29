@@ -126,30 +126,75 @@ impl FromStr for DerivationPath {
 
 impl From<HardenedDerivationPath> for DerivationPath {
     fn from(value: HardenedDerivationPath) -> Self {
-        value.inner
+        // Same size/alignment and no Drop, so `alloc`'s in-place collect reuses the buffer.
+        Self { children: value.children.into_iter().map(ChildNumber::from).collect() }
     }
 }
 
 /// A derivation path containing only hardened components.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HardenedDerivationPath {
-    inner: DerivationPath,
+    children: Vec<HardenedChildNumber>,
 }
 
 impl HardenedDerivationPath {
     /// Returns the child numbers in this path.
-    pub fn children(&self) -> impl Iterator<Item = HardenedChildNumber> + '_ {
-        self.inner
-            .children()
-            .iter()
-            .copied()
-            .map(HardenedChildNumber::from_child_unchecked)
+    pub fn children(&self) -> &[HardenedChildNumber] {
+        &self.children
+    }
+}
+
+impl AsRef<[HardenedChildNumber]> for HardenedDerivationPath {
+    fn as_ref(&self) -> &[HardenedChildNumber] {
+        &self.children
+    }
+}
+
+impl From<Vec<HardenedChildNumber>> for HardenedDerivationPath {
+    fn from(children: Vec<HardenedChildNumber>) -> Self {
+        Self { children }
+    }
+}
+
+impl FromIterator<HardenedChildNumber> for HardenedDerivationPath {
+    fn from_iter<T: IntoIterator<Item = HardenedChildNumber>>(iter: T) -> Self {
+        Self { children: iter.into_iter().collect() }
+    }
+}
+
+impl Extend<HardenedChildNumber> for HardenedDerivationPath {
+    fn extend<T: IntoIterator<Item = HardenedChildNumber>>(&mut self, iter: T) {
+        self.children.extend(iter);
+    }
+}
+
+impl IntoIterator for HardenedDerivationPath {
+    type Item = HardenedChildNumber;
+    type IntoIter = vec::IntoIter<HardenedChildNumber>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.children.into_iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a HardenedDerivationPath {
+    type Item = &'a HardenedChildNumber;
+    type IntoIter = slice::Iter<'a, HardenedChildNumber>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.children.iter()
     }
 }
 
 impl fmt::Display for HardenedDerivationPath {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        fmt::Display::fmt(&self.inner, f)
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("m")?;
+
+        for child in &self.children {
+            write!(f, "/{child}")?;
+        }
+
+        Ok(())
     }
 }
 
@@ -171,7 +216,9 @@ impl TryFrom<DerivationPath> for HardenedDerivationPath {
                 .with_context("child_index", child.index()));
         }
 
-        Ok(Self { inner: value })
+        // Validate first so `into_iter().map().collect()` stays eligible for in-place buffer reuse.
+        let children = value.into_iter().map(HardenedChildNumber::from_child_unchecked).collect();
+        Ok(Self { children })
     }
 }
 
@@ -215,7 +262,7 @@ mod tests {
     #[test]
     fn parse_hardened_path() {
         let path = "m/0'/1H/2h".parse::<HardenedDerivationPath>().unwrap();
-        let children: Vec<_> = path.children().collect();
+        let children = path.children();
         assert_eq!(children.len(), 3);
         assert_eq!(children[0].index(), 0);
         assert_eq!(children[1].index(), 1);
@@ -272,7 +319,8 @@ mod tests {
     #[test]
     fn derive_hardened_path_from_derivation_path() {
         let path = "m/1'/2'".parse::<DerivationPath>().unwrap();
-        let hardened = HardenedDerivationPath::try_from(path).unwrap();
+        let hardened = HardenedDerivationPath::try_from(path.clone()).unwrap();
         assert_eq!(hardened.to_string(), "m/1'/2'");
+        assert_eq!(DerivationPath::from(hardened), path);
     }
 }

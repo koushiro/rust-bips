@@ -2,7 +2,7 @@
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha512;
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 mod private;
 mod public;
@@ -47,26 +47,30 @@ pub(crate) fn key_fingerprint(public_key_bytes: &[u8]) -> [u8; 4] {
     out
 }
 
-pub(crate) fn derive_master_key_parts(seed: &[u8], domain: &[u8]) -> ([u8; 32], [u8; 32]) {
+pub(crate) fn derive_master_key_parts(
+    domain: &[u8],
+    seed: &[u8],
+) -> (Zeroizing<[u8; 32]>, Zeroizing<[u8; 32]>) {
     hmac_sha512_split(domain, |mac| mac.update(seed))
 }
 
 pub(crate) fn hmac_sha512_split(
     key: &[u8],
     f: impl FnOnce(&mut Hmac<Sha512>),
-) -> ([u8; 32], [u8; 32]) {
+) -> (Zeroizing<[u8; 32]>, Zeroizing<[u8; 32]>) {
     let mut mac = Hmac::<Sha512>::new_from_slice(key)
         .expect("HMAC-SHA512 must accept the provided key length");
 
     f(&mut mac);
 
-    let output = mac.finalize().into_bytes();
+    let mut output = mac.finalize().into_bytes();
     debug_assert_eq!(output.len(), 64, "HMAC-SHA512 should produce a 64-byte output");
 
-    let mut left = [0u8; 32];
-    let mut right = [0u8; 32];
+    let mut left = Zeroizing::new([0u8; 32]);
+    let mut right = Zeroizing::new([0u8; 32]);
     left.copy_from_slice(&output[..32]);
     right.copy_from_slice(&output[32..]);
+    output.as_mut_slice().zeroize();
 
     (left, right)
 }

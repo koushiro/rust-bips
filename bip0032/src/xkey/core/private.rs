@@ -33,25 +33,23 @@ impl<C: Curve> ExtendedPrivateKey<C> {
     where
         C::PrivateKey: CurvePrivateKey<Bytes = [u8; 32]>,
     {
-        let (master_key, chain_code) = derive_master_key_parts(seed, C::HMAC_KEY);
+        let (master_key, chain_code) = derive_master_key_parts(C::HMAC_KEY, seed);
 
-        let master_key = Zeroizing::new(master_key);
+        let meta = ExtendedKeyMetadata {
+            depth: 0,
+            parent_fingerprint: [0u8; 4],
+            child_number: 0,
+            chain_code: *chain_code,
+        };
+
         let private_key =
-            <C::PrivateKey as CurvePrivateKey>::from_bytes(&*master_key).map_err(|err| {
+            <C::PrivateKey as CurvePrivateKey>::from_bytes(&master_key).map_err(|err| {
                 Error::new(ErrorKind::InvalidKeyData, "invalid master key derived from seed")
                     .with_context("seed_len", seed.len())
                     .set_source(err)
             })?;
 
-        Ok(Self {
-            meta: ExtendedKeyMetadata {
-                depth: 0,
-                parent_fingerprint: [0u8; 4],
-                child_number: 0,
-                chain_code,
-            },
-            private_key,
-        })
+        Ok(Self { meta, private_key })
     }
 
     /// Returns the corresponding extended public key.
@@ -99,49 +97,72 @@ where
     C: Bip32Curve,
     C::PrivateKey: TweakableKey,
 {
-    /// Derives a child extended private key.
-    pub fn derive_child(&self, child: ChildNumber) -> Result<Self> {
-        let parent_public = self.private_key.to_public();
-        let parent_public_bytes = CurvePublicKey::to_bytes(&parent_public);
+    fn _derive_child(&self, child: ChildNumber, compute_fingerprint: bool) -> Result<Self> {
+        let depth = self.meta.depth.checked_add(1).ok_or_else(|| {
+            Error::new(ErrorKind::InvalidDerivation, "maximum derivation depth exceeded")
+        })?;
+
+        let hardened = child.is_hardened();
+        // Cache the serialized parent public key when computed for non-hardened HMAC input so
+        // fingerprint calculation can reuse it without a second `to_public()` scalar multiply.
+        let mut parent_public_bytes = None;
 
         let (left, right) = hmac_sha512_split(&self.meta.chain_code, |mac| {
-            if child.is_hardened() {
-                let mut data = Zeroizing::new([0u8; 1 + 32 + 4]);
-                data[1..33].copy_from_slice(CurvePrivateKey::to_bytes(&self.private_key).as_ref());
-                data[33..].copy_from_slice(&child.to_bytes());
-                mac.update(data.as_ref());
-            } else {
-                mac.update(parent_public_bytes.as_ref());
+            if hardened {
+                mac.update(&[0u8]);
+                mac.update(CurvePrivateKey::to_bytes(&self.private_key).as_ref());
                 mac.update(&child.to_bytes());
+            } else {
+                let public_bytes = CurvePublicKey::to_bytes(&self.private_key.to_public());
+                mac.update(public_bytes.as_ref());
+                mac.update(&child.to_bytes());
+                parent_public_bytes = Some(public_bytes);
             }
         });
 
-        let left = Zeroizing::new(left);
-        let child_key = self.private_key.add_tweak(&left).map_err(|err| {
+        let child_private_key = self.private_key.add_tweak(&left).map_err(|err| {
             Error::new(ErrorKind::InvalidDerivation, "invalid child private key")
                 .with_context("child_index", child.index())
-                .with_context("hardened", child.is_hardened())
+                .with_context("hardened", hardened)
                 .set_source(err)
         })?;
 
-        Ok(Self {
-            meta: ExtendedKeyMetadata {
-                depth: self.meta.depth.saturating_add(1),
-                parent_fingerprint: key_fingerprint(parent_public_bytes.as_ref()),
-                child_number: child.into(),
-                chain_code: right,
-            },
-            private_key: child_key,
-        })
+        let parent_fingerprint = if compute_fingerprint {
+            let public_bytes = parent_public_bytes
+                .unwrap_or_else(|| CurvePublicKey::to_bytes(&self.private_key.to_public()));
+            key_fingerprint(public_bytes.as_ref())
+        } else {
+            [0u8; 4]
+        };
+
+        let meta = ExtendedKeyMetadata {
+            depth,
+            parent_fingerprint,
+            child_number: child.into(),
+            chain_code: *right,
+        };
+
+        Ok(Self { meta, private_key: child_private_key })
+    }
+
+    /// Derives a child extended private key.
+    pub fn derive_child(&self, child: ChildNumber) -> Result<Self> {
+        self._derive_child(child, true)
     }
 
     /// Derives a child extended private key along a path.
     pub fn derive_path(&self, path: &DerivationPath) -> Result<Self> {
+        let Some((last, intermediates)) = path.children().split_last() else {
+            return Ok(self.clone());
+        };
+
+        // Only the final key retains `parent_fingerprint`, so intermediate steps skip fingerprint
+        // calculation (and skip `to_public()` altogether on intermediate hardened steps).
         let mut key = self.clone();
-        for child in path.children() {
-            key = key.derive_child(*child)?;
+        for &child in intermediates {
+            key = key._derive_child(child, false)?;
         }
-        Ok(key)
+        key._derive_child(*last, true)
     }
 }
 
@@ -169,16 +190,10 @@ where
 
     /// Encodes this key with the specified version bytes without validation.
     pub fn encode_with_unchecked(&self, version: Version) -> ExtendedKeyPayload {
-        ExtendedKeyPayload {
-            version,
-            meta: self.meta.clone(),
-            key_data: {
-                let mut key_data = [0u8; 33];
-                key_data[1..]
-                    .copy_from_slice(CurvePrivateKey::to_bytes(&self.private_key).as_ref());
-                key_data
-            },
-        }
+        let mut key_data = [0u8; 33];
+        key_data[1..].copy_from_slice(CurvePrivateKey::to_bytes(&self.private_key).as_ref());
+
+        ExtendedKeyPayload { version, meta: self.meta.clone(), key_data }
     }
 }
 

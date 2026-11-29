@@ -3,7 +3,6 @@ use alloc::format;
 use core::str::FromStr;
 
 use hmac::Mac;
-use zeroize::Zeroizing;
 
 use super::{ExtendedKeyMetadata, hmac_sha512_split, key_fingerprint};
 use crate::{
@@ -59,8 +58,11 @@ where
     C: Bip32Curve,
     C::PublicKey: TweakableKey,
 {
-    /// Derives a child extended public key (non-hardened only).
-    pub fn derive_child(&self, child: ChildNumber) -> Result<Self> {
+    fn _derive_child(&self, child: ChildNumber, compute_fingerprint: bool) -> Result<Self> {
+        let depth = self.meta.depth.checked_add(1).ok_or_else(|| {
+            Error::new(ErrorKind::InvalidDerivation, "maximum derivation depth exceeded")
+        })?;
+
         if child.is_hardened() {
             return Err(Error::new(
                 ErrorKind::InvalidDerivation,
@@ -76,32 +78,44 @@ where
             mac.update(&child.to_bytes());
         });
 
-        let left = Zeroizing::new(left);
-        let child_public = self.public_key.add_tweak(&left).map_err(|err| {
+        let child_public_key = self.public_key.add_tweak(&left).map_err(|err| {
             Error::new(ErrorKind::InvalidDerivation, "invalid child public key")
                 .with_context("child_index", child.index())
                 .with_context("hardened", false)
                 .set_source(err)
         })?;
 
-        Ok(Self {
-            meta: ExtendedKeyMetadata {
-                depth: self.meta.depth.saturating_add(1),
-                parent_fingerprint: key_fingerprint(public_key_bytes.as_ref()),
-                child_number: child.into(),
-                chain_code: right,
-            },
-            public_key: child_public,
-        })
+        let parent_fingerprint =
+            if compute_fingerprint { key_fingerprint(public_key_bytes.as_ref()) } else { [0u8; 4] };
+
+        let meta = ExtendedKeyMetadata {
+            depth,
+            parent_fingerprint,
+            child_number: child.into(),
+            chain_code: *right,
+        };
+
+        Ok(Self { meta, public_key: child_public_key })
+    }
+
+    /// Derives a child extended public key (non-hardened only).
+    pub fn derive_child(&self, child: ChildNumber) -> Result<Self> {
+        self._derive_child(child, true)
     }
 
     /// Derives a child extended public key along a path (non-hardened only).
     pub fn derive_path(&self, path: &DerivationPath) -> Result<Self> {
+        let Some((last, intermediates)) = path.children().split_last() else {
+            return Ok(self.clone());
+        };
+
+        // Only the final key retains `parent_fingerprint`, so intermediate steps skip fingerprint
+        // calculation.
         let mut key = self.clone();
-        for child in path.children() {
-            key = key.derive_child(*child)?;
+        for &child in intermediates {
+            key = key._derive_child(child, false)?;
         }
-        Ok(key)
+        key._derive_child(*last, true)
     }
 }
 
