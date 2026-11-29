@@ -1,6 +1,6 @@
 use p256::{
-    AffinePoint, NonZeroScalar, ProjectivePoint, PublicKey, SecretKey,
-    elliptic_curve::sec1::ToSec1Point,
+    NonZeroScalar, ProjectivePoint, PublicKey, Scalar, SecretKey,
+    elliptic_curve::{Group, ff::PrimeField, sec1::ToSec1Point},
 };
 use zeroize::Zeroizing;
 
@@ -31,11 +31,11 @@ impl TweakableKey for PublicKey {
     type Error = CurveError;
 
     fn add_tweak(&self, tweak: &[u8; 32]) -> Result<Self, Self::Error> {
-        let tweak_scalar = Zeroizing::new(nonzero_scalar_from_bytes(tweak)?);
-        let parent_point = self.to_projective();
+        let tweak_scalar = Zeroizing::new(scalar_from_bytes(tweak)?);
+        let parent_point = self.as_affine();
 
-        let child_point = ProjectivePoint::GENERATOR * tweak_scalar.as_ref() + parent_point;
-        let child_affine = AffinePoint::from(child_point);
+        let child_point = ProjectivePoint::mul_by_generator(&tweak_scalar) + parent_point;
+        let child_affine = child_point.to_affine();
 
         PublicKey::from_affine(child_affine).map_err(CurveError::new)
     }
@@ -67,12 +67,14 @@ impl TweakableKey for SecretKey {
     type Error = CurveError;
 
     fn add_tweak(&self, tweak: &[u8; 32]) -> Result<Self, Self::Error> {
-        let tweak_scalar = Zeroizing::new(nonzero_scalar_from_bytes(tweak)?);
-        let key_scalar = Zeroizing::new(self.to_nonzero_scalar());
+        let tweak_scalar = Zeroizing::new(scalar_from_bytes(tweak)?);
+        let key_scalar = self.to_nonzero_scalar();
 
-        let child = tweak_scalar.as_ref() + key_scalar.as_ref();
+        let child = Zeroizing::new(*tweak_scalar + *key_scalar);
+        let child_nonzero = Option::<NonZeroScalar>::from(NonZeroScalar::new(*child))
+            .ok_or_else(|| CurveError::from("invalid child secret key"))?;
 
-        SecretKey::from_bytes(&child.to_bytes()).map_err(CurveError::new)
+        Ok(SecretKey::from(child_nonzero))
     }
 }
 
@@ -81,9 +83,8 @@ impl Nist256p1Backend for P256Backend {
     type PrivateKey = SecretKey;
 }
 
-fn nonzero_scalar_from_bytes(bytes: &[u8; 32]) -> Result<NonZeroScalar, &'static str> {
-    let bytes = Zeroizing::new(*bytes);
-    let scalar = NonZeroScalar::from_repr((*bytes).into());
+fn scalar_from_bytes(bytes: &[u8; 32]) -> Result<Scalar, CurveError> {
+    let scalar = Scalar::from_repr((*bytes).into());
 
-    Option::<NonZeroScalar>::from(scalar).ok_or("invalid tweak scalar")
+    Option::<Scalar>::from(scalar).ok_or_else(|| CurveError::from("invalid tweak scalar"))
 }

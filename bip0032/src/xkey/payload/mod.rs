@@ -1,7 +1,7 @@
 //! Extended key payload serialization and deserialization.
 
 #[cfg(not(feature = "std"))]
-use alloc::{format, string::String};
+use alloc::format;
 
 use zeroize::{Zeroize, Zeroizing};
 
@@ -44,8 +44,8 @@ impl ExtendedKeyPayload {
         Self::KEY_PAYLOAD_WITH_CHECKSUM_LENGTH + Self::KEY_PAYLOAD_WITH_CHECKSUM_LENGTH.div_ceil(2);
 
     /// Serializes this key into a 78-byte payload.
-    fn serialize(&self) -> [u8; Self::KEY_PAYLOAD_LENGTH] {
-        let mut out = [0u8; Self::KEY_PAYLOAD_LENGTH];
+    fn serialize(&self) -> Zeroizing<[u8; Self::KEY_PAYLOAD_LENGTH]> {
+        let mut out = Zeroizing::new([0u8; Self::KEY_PAYLOAD_LENGTH]);
         out[..4].copy_from_slice(&self.version.to_bytes());
         out[4] = self.meta.depth;
         out[5..9].copy_from_slice(&self.meta.parent_fingerprint);
@@ -58,13 +58,15 @@ impl ExtendedKeyPayload {
 
 impl core::fmt::Display for ExtendedKeyPayload {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let serialized = Zeroizing::new(self.serialize());
-        let mut encoded = String::with_capacity(Self::MAX_KEY_PAYLOAD_STRING_LENGTH);
-        bs58::encode(&serialized[..])
+        let serialized = self.serialize();
+        let mut encoded = Zeroizing::new([0u8; Self::MAX_KEY_PAYLOAD_STRING_LENGTH]);
+        let len = bs58::encode(&serialized[..])
             .with_check()
-            .onto(&mut encoded)
+            .onto(&mut encoded[..])
             .expect("base58 encoding should fit the fixed buffer");
-        f.write_str(&encoded)
+        let encoded_str =
+            core::str::from_utf8(&encoded[..len]).expect("base58 output must be valid UTF-8");
+        f.write_str(encoded_str)
     }
 }
 
@@ -124,12 +126,6 @@ pub(crate) fn parse_payload(data: &[u8]) -> Result<ExtendedKeyPayload> {
     child_number_bytes.copy_from_slice(&data[9..13]);
     let child_number = u32::from_be_bytes(child_number_bytes);
 
-    let mut chain_code = [0u8; 32];
-    chain_code.copy_from_slice(&data[13..45]);
-
-    let mut key_data = [0u8; 33];
-    key_data.copy_from_slice(&data[45..78]);
-
     if depth == 0 {
         if raw_parent_fingerprint != [0u8; 4] {
             return Err(Error::new(
@@ -158,28 +154,29 @@ pub(crate) fn parse_payload(data: &[u8]) -> Result<ExtendedKeyPayload> {
         }
     }
 
+    let key_prefix = data[45];
     let version = if let Some(known) = KnownVersion::from_raw(raw_version) {
         let version = known.into_version();
         match version {
             Version::Public(_) => {
-                if !matches!(key_data[0], 0x02 | 0x03) {
+                if !matches!(key_prefix, 0x02 | 0x03) {
                     return Err(Error::new(ErrorKind::InvalidKeyData, "invalid public key prefix")
-                        .with_context("key_prefix", format!("0x{:02X}", key_data[0])));
+                        .with_context("key_prefix", format!("0x{:02X}", key_prefix)));
                 }
             },
             Version::Private(_) => {
-                if key_data[0] != 0x00 {
+                if key_prefix != 0x00 {
                     return Err(Error::new(
                         ErrorKind::InvalidKeyData,
                         "invalid private key prefix",
                     )
-                    .with_context("key_prefix", format!("0x{:02X}", key_data[0])));
+                    .with_context("key_prefix", format!("0x{:02X}", key_prefix)));
                 }
             },
         }
         version
     } else {
-        match key_data[0] {
+        match key_prefix {
             // xprv: leading 0x00 + 32-byte secret
             0x00 => Version::private(raw_version),
             // xpub: compressed secp256k1 key prefix
@@ -190,10 +187,16 @@ pub(crate) fn parse_payload(data: &[u8]) -> Result<ExtendedKeyPayload> {
                     ErrorKind::InvalidKeyData,
                     "invalid private/public key data prefix",
                 )
-                .with_context("key_prefix", format!("0x{:02X}", key_data[0])));
+                .with_context("key_prefix", format!("0x{:02X}", key_prefix)));
             },
         }
     };
+
+    let mut chain_code = [0u8; 32];
+    chain_code.copy_from_slice(&data[13..45]);
+
+    let mut key_data = [0u8; 33];
+    key_data.copy_from_slice(&data[45..78]);
 
     Ok(ExtendedKeyPayload {
         version,

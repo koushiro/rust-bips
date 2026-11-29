@@ -1,6 +1,7 @@
 use bip0032::{
-    DerivationPath, ExtendedKeyPayload, ExtendedPrivateKey, ExtendedPublicKey, KnownVersion,
-    curve::secp256k1::*,
+    ChildNumber, DerivationPath, ErrorKind, ExtendedKeyPayload, ExtendedPrivateKey,
+    ExtendedPublicKey, KnownVersion, Version,
+    curve::{CurvePrivateKey, CurvePublicKey, TweakableKey, secp256k1::*},
 };
 
 struct Case {
@@ -262,4 +263,79 @@ fn test_vector_5_invalid_extended_keys() {
     ];
 
     assert_invalid_case_for_all_backends(&invalid_xpub, &invalid_xprv);
+}
+
+fn assert_derive_path_and_edges<B: Secp256k1Backend>() {
+    let seed = const_hex::decode("000102030405060708090a0b0c0d0e0f").unwrap();
+    let master = ExtendedPrivateKey::<Curve<B>>::new(&seed).unwrap();
+
+    // Verify derive_path matches step-by-step derive_child across path shapes.
+    for path_str in ["m", "m/0'", "m/0", "m/84'/0'/0'", "m/0'/1/2'/2/1000000000", "m/0/1/2"] {
+        let path = path_str.parse::<DerivationPath>().unwrap();
+        let via_path = master.derive_path(&path).unwrap();
+
+        let mut via_steps = master.clone();
+        for &child in path.children() {
+            via_steps = via_steps.derive_child(child).unwrap();
+        }
+
+        assert_eq!(via_path.depth(), via_steps.depth());
+        assert_eq!(via_path.child_number(), via_steps.child_number());
+        assert_eq!(via_path.parent_fingerprint(), via_steps.parent_fingerprint());
+        assert_eq!(via_path.chain_code(), via_steps.chain_code());
+        assert_eq!(via_path.to_bytes().as_ref(), via_steps.to_bytes().as_ref());
+        assert_eq!(
+            via_path.encode_with(Version::XPRV).unwrap().to_string(),
+            via_steps.encode_with(Version::XPRV).unwrap().to_string(),
+        );
+    }
+
+    // Verify public key derivation matches private derivation for non-hardened paths.
+    let account = master.derive_path(&"m/84'/0'/0'".parse().unwrap()).unwrap();
+    let rel_path: DerivationPath = "0/1/2".parse().unwrap();
+    let priv_child_pub = account.derive_path(&rel_path).unwrap().public_key();
+    let pub_child = account.public_key().derive_path(&rel_path).unwrap();
+    assert_eq!(pub_child.depth(), priv_child_pub.depth());
+    assert_eq!(pub_child.child_number(), priv_child_pub.child_number());
+    assert_eq!(pub_child.parent_fingerprint(), priv_child_pub.parent_fingerprint());
+    assert_eq!(pub_child.chain_code(), priv_child_pub.chain_code());
+    assert_eq!(pub_child.to_bytes(), priv_child_pub.to_bytes());
+    assert_eq!(
+        pub_child.encode_with(Version::XPUB).unwrap().to_string(),
+        priv_child_pub.encode_with(Version::XPUB).unwrap().to_string(),
+    );
+
+    // Verify depth overflow (> 255) is rejected rather than saturating.
+    let deep_path = DerivationPath::from(vec![ChildNumber::new(0, true).unwrap(); 255]);
+    let depth_255 = master.derive_path(&deep_path).unwrap();
+    assert_eq!(depth_255.depth(), 255);
+
+    let err = depth_255.derive_child(ChildNumber::new(0, true).unwrap()).err().unwrap();
+    assert_eq!(err.kind(), ErrorKind::InvalidDerivation);
+
+    let pub_err = depth_255
+        .public_key()
+        .derive_child(ChildNumber::new(0, false).unwrap())
+        .err()
+        .unwrap();
+    assert_eq!(pub_err.kind(), ErrorKind::InvalidDerivation);
+
+    // Verify zero tweak is accepted consistently across backends.
+    let zero_tweak = [0u8; 32];
+    let priv_bytes = master.to_bytes();
+    let sk = <B::PrivateKey as CurvePrivateKey>::from_bytes(&priv_bytes).ok().unwrap();
+    let sk_tweaked = sk.add_tweak(&zero_tweak).ok().unwrap();
+    assert_eq!(CurvePrivateKey::to_bytes(&sk_tweaked), *priv_bytes);
+
+    let pk = sk.to_public();
+    let pk_tweaked = pk.add_tweak(&zero_tweak).ok().unwrap();
+    assert_eq!(CurvePublicKey::to_bytes(&pk_tweaked), CurvePublicKey::to_bytes(&pk));
+}
+
+#[test]
+fn test_derive_path_and_edge_cases() {
+    #[cfg(feature = "k256")]
+    assert_derive_path_and_edges::<K256Backend>();
+    #[cfg(feature = "secp256k1")]
+    assert_derive_path_and_edges::<Secp256k1FfiBackend>();
 }
