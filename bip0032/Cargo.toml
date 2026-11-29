@@ -61,21 +61,21 @@ zeroize = { version = "1.8", default-features = false }
 # secp256k1 libraries
 ###############################################################################
 # https://github.com/RustCrypto/elliptic-curves/tree/master/k256
-k256 = { version = "0.14", default-features = false, features = ["alloc"], optional = true }
+k256 = { version = "0.14", default-features = false, optional = true }
 # https://github.com/bitcoin-core/secp256k1
-secp256k1 = { version = "0.33", default-features = false, features = ["alloc"], optional = true }
+secp256k1 = { version = "0.33", default-features = false, optional = true }
 
 ###############################################################################
 # nist256p1 libraries (SLIP-0010 extension)
 ###############################################################################
 # https://github.com/RustCrypto/elliptic-curves/tree/master/p256
-p256 = { version = "0.14", default-features = false, features = ["alloc"], optional = true }
+p256 = { version = "0.14", default-features = false, optional = true }
 
 ###############################################################################
 # ed25519 libraries (SLIP-0010 extension)
 ###############################################################################
 # https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek
-ed25519-dalek = { version = "3.0.0", default-features = false, features = ["alloc"], optional = true }
+ed25519-dalek = { version = "3.0.0", default-features = false, optional = true }
 
 [dev-dependencies]
 const-hex = "1.12.0"
@@ -83,12 +83,11 @@ const-hex = "1.12.0"
 [[test]]
 name = "bip32"
 path = "tests/bip32.rs"
-required-features = ["k256"]
 
 [[test]]
 name = "slip10-secp256k1"
 path = "tests/slip10/secp256k1.rs"
-required-features = ["slip10", "k256"]
+required-features = ["slip10"]
 
 [[test]]
 name = "slip10-nist256p1"

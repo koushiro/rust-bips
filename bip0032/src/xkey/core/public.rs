@@ -34,16 +34,16 @@ impl<C: Curve> ExtendedPublicKey<C> {
 
     /// Returns the child number used to derive this key (zero for the master key).
     pub const fn child_number(&self) -> ChildNumber {
-        ChildNumber::from_bytes(self.meta.child_number.to_be_bytes())
+        self.meta.child_number
     }
 
     /// Returns the fingerprint of the parent's key.
-    pub fn parent_fingerprint(&self) -> [u8; 4] {
+    pub const fn parent_fingerprint(&self) -> [u8; 4] {
         self.meta.parent_fingerprint
     }
 
     /// Returns the chain code for this key.
-    pub fn chain_code(&self) -> [u8; 32] {
+    pub const fn chain_code(&self) -> [u8; 32] {
         self.meta.chain_code
     }
 
@@ -91,7 +91,7 @@ where
         let meta = ExtendedKeyMetadata {
             depth,
             parent_fingerprint,
-            child_number: child.into(),
+            child_number: child,
             chain_code: *right,
         };
 
