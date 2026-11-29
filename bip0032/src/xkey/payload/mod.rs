@@ -123,9 +123,9 @@ pub(crate) fn parse_payload(data: &[u8]) -> Result<ExtendedKeyPayload> {
     let mut raw_parent_fingerprint = [0u8; 4];
     raw_parent_fingerprint.copy_from_slice(&data[5..9]);
 
-    let mut child_number_bytes = [0u8; 4];
-    child_number_bytes.copy_from_slice(&data[9..13]);
-    let child_number = ChildNumber::from_bytes(child_number_bytes);
+    let mut raw_child_number = [0u8; 4];
+    raw_child_number.copy_from_slice(&data[9..13]);
+    let child_number = ChildNumber::from_bytes(raw_child_number);
 
     if depth == 0 {
         if raw_parent_fingerprint != [0u8; 4] {
@@ -145,14 +145,14 @@ pub(crate) fn parse_payload(data: &[u8]) -> Result<ExtendedKeyPayload> {
                 ),
             ));
         }
-        let raw_child_number = u32::from(child_number);
-        if raw_child_number != 0 {
+        let child_number = u32::from(child_number);
+        if child_number != 0 {
             return Err(Error::new(
                 ErrorKind::InvalidPayload,
                 "zero depth with non-zero child number",
             )
             .with_context("depth", depth)
-            .with_context("child_number", raw_child_number));
+            .with_context("child_number", child_number));
         }
     }
 

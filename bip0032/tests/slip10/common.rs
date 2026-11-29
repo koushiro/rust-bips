@@ -3,7 +3,6 @@
 
 use bip0032::{DerivationPath, ExtendedPrivateKey, HardenedDerivationPath, curve::*, slip10::*};
 
-#[derive(Clone)]
 pub struct Case {
     pub path: &'static str,
     pub fingerprint: &'static str,
