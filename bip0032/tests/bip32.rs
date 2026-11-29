@@ -1,6 +1,6 @@
 use bip0032::{
-    DerivationPath, ExtendedKeyPayload, ExtendedPrivateKey, ExtendedPublicKey, KnownVersion,
-    Version,
+    ChildNumber, DerivationPath, ErrorKind, ExtendedKeyPayload, ExtendedPrivateKey,
+    ExtendedPublicKey, KnownVersion, Version,
     curve::{CurvePrivateKey, CurvePublicKey, TweakableKey, secp256k1::*},
 };
 
@@ -306,19 +306,19 @@ fn assert_derive_path_and_edges<B: Secp256k1Backend>() {
     );
 
     // Verify depth overflow (> 255) is rejected rather than saturating.
-    //     let deep_path = DerivationPath::from(vec![ChildNumber::new(0, true).unwrap(); 255]);
-    //     let depth_255 = master.derive_path(&deep_path).unwrap();
-    //     assert_eq!(depth_255.depth(), 255);
-    //
-    //     let err = depth_255.derive_child(ChildNumber::new(0, true).unwrap()).err().unwrap();
-    //     assert_eq!(err.kind(), ErrorKind::InvalidDerivation);
-    //
-    //     let pub_err = depth_255
-    //         .public_key()
-    //         .derive_child(ChildNumber::new(0, false).unwrap())
-    //         .err()
-    //         .unwrap();
-    //     assert_eq!(pub_err.kind(), ErrorKind::InvalidDerivation);
+    let deep_path = DerivationPath::from(vec![ChildNumber::new(0, true).unwrap(); 255]);
+    let depth_255 = master.derive_path(&deep_path).unwrap();
+    assert_eq!(depth_255.depth(), 255);
+
+    let err = depth_255.derive_child(ChildNumber::new(0, true).unwrap()).err().unwrap();
+    assert_eq!(err.kind(), ErrorKind::InvalidDerivation);
+
+    let pub_err = depth_255
+        .public_key()
+        .derive_child(ChildNumber::new(0, false).unwrap())
+        .err()
+        .unwrap();
+    assert_eq!(pub_err.kind(), ErrorKind::InvalidDerivation);
 
     // Verify zero tweak is accepted consistently across backends.
     let zero_tweak = [0u8; 32];

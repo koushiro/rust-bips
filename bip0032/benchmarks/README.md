@@ -12,15 +12,15 @@ cargo bench --bench keygen -- --quiet
 
 ```text
 keygen/bitcoin (secp256k1)
-                        time:   [1.0487 µs 1.0551 µs 1.0642 µs]
+                        time:   [1.0936 µs 1.1494 µs 1.2206 µs]
 keygen/coins-bip32 (k256::ecdsa)
-                        time:   [18.976 µs 19.010 µs 19.049 µs]
-keygen/bip32 (k256)     time:   [429.29 ns 430.23 ns 431.22 ns]
+                        time:   [21.978 µs 22.261 µs 22.685 µs]
+keygen/bip32 (k256)     time:   [439.92 ns 443.27 ns 448.42 ns]
 keygen/bip32 (k256::ecdsa)
-                        time:   [18.829 µs 18.966 µs 19.231 µs]
-keygen/bip0032 (k256)   time:   [456.56 ns 458.03 ns 459.91 ns]
+                        time:   [21.914 µs 22.199 µs 22.664 µs]
+keygen/bip0032 (k256)   time:   [487.21 ns 493.14 ns 501.32 ns]
 keygen/bip0032 (secp256k1)
-                        time:   [453.60 ns 454.56 ns 455.67 ns]
+                        time:   [478.26 ns 485.99 ns 496.15 ns]
 ```
 
 ## Derivation
@@ -32,15 +32,15 @@ cargo bench --bench derive -- --quiet
 
 ```text
 derive/bitcoin (secp256k1)
-                        time:   [137.03 µs 138.38 µs 140.63 µs]
+                        time:   [141.82 µs 144.47 µs 147.62 µs]
 derive/coins-bip32 (k256::ecdsa)
-                        time:   [97.306 µs 98.216 µs 99.919 µs]
-derive/bip32 (k256)     time:   [151.24 µs 151.49 µs 151.77 µs]
+                        time:   [114.23 µs 116.89 µs 120.48 µs]
+derive/bip32 (k256)     time:   [174.95 µs 179.27 µs 187.20 µs]
 derive/bip32 (k256::ecdsa)
-                        time:   [95.802 µs 95.999 µs 96.262 µs]
-derive/bip0032 (k256)   time:   [96.290 µs 96.740 µs 97.350 µs]
+                        time:   [112.05 µs 112.81 µs 113.79 µs]
+derive/bip0032 (k256)   time:   [67.443 µs 68.120 µs 68.962 µs]
 derive/bip0032 (secp256k1)
-                        time:   [181.08 µs 181.57 µs 182.12 µs]
+                        time:   [111.13 µs 112.13 µs 113.49 µs]
 ```
 
 ## Serialization
@@ -54,17 +54,17 @@ cargo bench --bench xprv_decode -- --quiet
 
 ```text
 xprv_decode/bitcoin (secp256k1)
-                        time:   [9.8629 µs 9.9777 µs 10.197 µs]
+                        time:   [9.9148 µs 9.9730 µs 10.041 µs]
 xprv_decode/coins-bip32 (k256::ecdsa)
-                        time:   [23.526 µs 23.581 µs 23.641 µs]
+                        time:   [26.566 µs 26.926 µs 27.361 µs]
 xprv_decode/bip32 (k256)
-                        time:   [5.4301 µs 5.4603 µs 5.5051 µs]
+                        time:   [5.4723 µs 5.4875 µs 5.5059 µs]
 xprv_decode/bip32 (k256::ecdsa)
-                        time:   [23.835 µs 23.942 µs 24.114 µs]
+                        time:   [26.704 µs 26.800 µs 26.905 µs]
 xprv_decode/bip0032 (k256)
-                        time:   [5.4656 µs 5.4840 µs 5.5038 µs]
+                        time:   [5.4970 µs 5.5307 µs 5.5800 µs]
 xprv_decode/bip0032 (secp256k1)
-                        time:   [5.4477 µs 5.4622 µs 5.4776 µs]
+                        time:   [5.5932 µs 5.8313 µs 6.2373 µs]
 ```
 
 ### xprv encode
@@ -76,17 +76,17 @@ cargo bench --bench xprv_encode -- --quiet
 
 ```text
 xprv_encode/bitcoin (secp256k1)
-                        time:   [9.4059 µs 9.4221 µs 9.4408 µs]
+                        time:   [9.4838 µs 9.6023 µs 9.7743 µs]
 xprv_encode/coins-bip32 (k256::ecdsa)
-                        time:   [8.7630 µs 8.7923 µs 8.8286 µs]
+                        time:   [8.6298 µs 8.6612 µs 8.6960 µs]
 xprv_encode/bip32 (k256)
-                        time:   [8.9820 µs 9.0774 µs 9.2691 µs]
+                        time:   [9.1372 µs 9.1920 µs 9.2670 µs]
 xprv_encode/bip32 (k256::ecdsa)
-                        time:   [9.0192 µs 9.0603 µs 9.1247 µs]
+                        time:   [9.1728 µs 9.2284 µs 9.2922 µs]
 xprv_encode/bip0032 (k256)
-                        time:   [8.9589 µs 8.9723 µs 8.9866 µs]
+                        time:   [9.1265 µs 9.2565 µs 9.4601 µs]
 xprv_encode/bip0032 (secp256k1)
-                        time:   [8.9467 µs 8.9796 µs 9.0311 µs]
+                        time:   [9.1011 µs 9.1372 µs 9.1790 µs]
 ```
 
 ### xpub decode
@@ -98,17 +98,17 @@ cargo bench --bench xpub_decode -- --quiet
 
 ```text
 xpub_decode/bitcoin (secp256k1)
-                        time:   [13.529 µs 13.576 µs 13.632 µs]
+                        time:   [13.777 µs 13.927 µs 14.129 µs]
 xpub_decode/coins-bip32 (k256::ecdsa)
-                        time:   [9.9580 µs 9.9850 µs 10.016 µs]
+                        time:   [10.066 µs 10.307 µs 10.681 µs]
 xpub_decode/bip32 (k256)
-                        time:   [10.419 µs 10.549 µs 10.799 µs]
+                        time:   [10.483 µs 10.560 µs 10.650 µs]
 xpub_decode/bip32 (k256::ecdsa)
-                        time:   [10.446 µs 10.477 µs 10.511 µs]
+                        time:   [10.501 µs 10.614 µs 10.770 µs]
 xpub_decode/bip0032 (k256)
-                        time:   [10.466 µs 10.515 µs 10.572 µs]
+                        time:   [10.470 µs 10.557 µs 10.692 µs]
 xpub_decode/bip0032 (secp256k1)
-                        time:   [9.2570 µs 9.3233 µs 9.4144 µs]
+                        time:   [9.2781 µs 9.3197 µs 9.3632 µs]
 ```
 
 ### xpub encode
@@ -120,15 +120,15 @@ cargo bench --bench xpub_encode -- --quiet
 
 ```text
 xpub_encode/bitcoin (secp256k1)
-                        time:   [9.3495 µs 9.3661 µs 9.3839 µs]
+                        time:   [9.7982 µs 10.230 µs 10.932 µs]
 xpub_encode/coins-bip32 (k256::ecdsa)
-                        time:   [8.8644 µs 8.8956 µs 8.9323 µs]
+                        time:   [8.7006 µs 8.7331 µs 8.7743 µs]
 xpub_encode/bip32 (k256)
-                        time:   [9.1113 µs 9.1304 µs 9.1514 µs]
+                        time:   [9.0249 µs 9.0519 µs 9.0861 µs]
 xpub_encode/bip32 (k256::ecdsa)
-                        time:   [9.1492 µs 9.1841 µs 9.2267 µs]
+                        time:   [9.0894 µs 9.1189 µs 9.1487 µs]
 xpub_encode/bip0032 (k256)
-                        time:   [9.1966 µs 9.2148 µs 9.2331 µs]
+                        time:   [9.7583 µs 10.722 µs 12.235 µs]
 xpub_encode/bip0032 (secp256k1)
-                        time:   [9.1282 µs 9.1495 µs 9.1730 µs]
+                        time:   [9.1195 µs 9.1651 µs 9.2288 µs]
 ```
