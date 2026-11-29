@@ -135,6 +135,11 @@ fn parse_child_component(component: &str) -> Result<ChildNumber> {
             .with_context("component", component));
     }
 
+    if !number.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(Error::new(ErrorKind::InvalidPath, "invalid child index")
+            .with_context("component", component));
+    }
+
     let index = number.parse::<u32>().map_err(|_| {
         Error::new(ErrorKind::InvalidPath, "invalid child index")
             .with_context("component", component)
@@ -195,5 +200,14 @@ mod tests {
         let err = ChildNumber::new(u32::MAX, false).unwrap_err();
         assert_eq!(err.kind(), ErrorKind::InvalidPath);
         assert_eq!(err.message(), "child index must be less than 2^31");
+    }
+
+    #[test]
+    fn error_leading_plus_sign() {
+        for input in ["+0", "+1", "+0'", "+1h"] {
+            let err = input.parse::<ChildNumber>().unwrap_err();
+            assert_eq!(err.kind(), ErrorKind::InvalidPath);
+            assert_eq!(err.message(), "invalid child index");
+        }
     }
 }

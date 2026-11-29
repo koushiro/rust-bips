@@ -114,3 +114,30 @@ fn slip10_ed25519_vector_2() {
         assert_hardened_private_case::<Curve>(seed, case);
     }
 }
+
+// #[test]
+// fn slip10_ed25519_depth_overflow() {
+//     use bip0032::{
+//         ChildNumber, DerivationPath, ErrorKind, ExtendedPrivateKey, HardenedChildNumber,
+//         HardenedDerivationPath,
+//         slip10::{Slip10HardenedOnlyDerivation, Slip10MasterKey},
+//     };
+//
+//     let seed = const_hex::decode("000102030405060708090a0b0c0d0e0f").unwrap();
+//     let master = ExtendedPrivateKey::<Curve>::new_slip10(&seed).unwrap();
+//     let deep_path =
+//         HardenedDerivationPath::try_from(DerivationPath::from(vec![
+//             ChildNumber::new(0, true)
+//                 .unwrap();
+//             255
+//         ]))
+//         .unwrap();
+//     let depth_255 = master.derive_slip10_path(&deep_path).unwrap();
+//     assert_eq!(depth_255.depth(), 255);
+//
+//     let err = depth_255
+//         .derive_slip10_child(HardenedChildNumber::new(0).unwrap())
+//         .err()
+//         .unwrap();
+//     assert_eq!(err.kind(), ErrorKind::InvalidDerivation);
+// }
