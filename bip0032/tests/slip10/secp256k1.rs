@@ -3,7 +3,10 @@
 use bip0032::curve::secp256k1::*;
 
 mod common;
-use common::{Case, assert_private_case, assert_public_case};
+use common::{
+    Case, assert_depth_overflow, assert_private_case, assert_public_case,
+    assert_seed_length_bounds, assert_zero_tweak,
+};
 
 type Curve<B> = Secp256k1Curve<B>;
 
@@ -152,4 +155,28 @@ fn slip10_secp256k1_vector_2() {
         },
     ];
     run_public_cases_for_all_backends(seed, &cases);
+}
+
+#[test]
+fn slip10_secp256k1_depth_overflow() {
+    #[cfg(feature = "k256")]
+    assert_depth_overflow::<Curve<K256Backend>>();
+    #[cfg(feature = "secp256k1")]
+    assert_depth_overflow::<Curve<Secp256k1FfiBackend>>();
+}
+
+#[test]
+fn slip10_secp256k1_zero_tweak() {
+    #[cfg(feature = "k256")]
+    assert_zero_tweak::<Curve<K256Backend>>();
+    #[cfg(feature = "secp256k1")]
+    assert_zero_tweak::<Curve<Secp256k1FfiBackend>>();
+}
+
+#[test]
+fn slip10_secp256k1_seed_length_bounds() {
+    #[cfg(feature = "k256")]
+    assert_seed_length_bounds::<Curve<K256Backend>>();
+    #[cfg(feature = "secp256k1")]
+    assert_seed_length_bounds::<Curve<Secp256k1FfiBackend>>();
 }

@@ -3,7 +3,10 @@
 use bip0032::curve::nist256p1::{Nist256p1Curve, P256Backend};
 
 mod common;
-use common::{Case, assert_private_case, assert_public_case};
+use common::{
+    Case, assert_depth_overflow, assert_private_case, assert_public_case,
+    assert_seed_length_bounds, assert_zero_tweak,
+};
 
 type Curve = Nist256p1Curve<P256Backend>;
 
@@ -166,38 +169,16 @@ fn slip10_nist256p1_seed_retry() {
 }
 
 #[test]
-fn slip10_nist256p1_depth_overflow_and_zero_tweak() {
-    use bip0032::{
-        ChildNumber, DerivationPath, ErrorKind, ExtendedPrivateKey,
-        curve::{CurvePrivateKey, CurvePublicKey, TweakableKey, nist256p1::Nist256p1Backend},
-        slip10::{Slip10Derivation, Slip10MasterKey},
-    };
+fn slip10_nist256p1_depth_overflow() {
+    assert_depth_overflow::<Curve>();
+}
 
-    let seed = const_hex::decode("000102030405060708090a0b0c0d0e0f").unwrap();
-    let master = ExtendedPrivateKey::<Curve>::new_slip10(&seed).unwrap();
-    let deep_path = DerivationPath::from(vec![ChildNumber::new(0, true).unwrap(); 255]);
-    let depth_255 = master.derive_slip10_path(&deep_path).unwrap();
-    assert_eq!(depth_255.depth(), 255);
+#[test]
+fn slip10_nist256p1_zero_tweak() {
+    assert_zero_tweak::<Curve>();
+}
 
-    let err = depth_255.derive_slip10_child(ChildNumber::new(0, true).unwrap()).err().unwrap();
-    assert_eq!(err.kind(), ErrorKind::InvalidDerivation);
-
-    let pub_err = depth_255
-        .public_key()
-        .derive_slip10_child(ChildNumber::new(0, false).unwrap())
-        .err()
-        .unwrap();
-    assert_eq!(pub_err.kind(), ErrorKind::InvalidDerivation);
-
-    let zero_tweak = [0u8; 32];
-    let priv_bytes = master.to_bytes();
-    let sk =
-        <<P256Backend as Nist256p1Backend>::PrivateKey as CurvePrivateKey>::from_bytes(&priv_bytes)
-            .unwrap();
-    let sk_tweaked = sk.add_tweak(&zero_tweak).unwrap();
-    assert_eq!(CurvePrivateKey::to_bytes(&sk_tweaked), *priv_bytes);
-
-    let pk = sk.to_public();
-    let pk_tweaked = pk.add_tweak(&zero_tweak).unwrap();
-    assert_eq!(CurvePublicKey::to_bytes(&pk_tweaked), CurvePublicKey::to_bytes(&pk));
+#[test]
+fn slip10_nist256p1_seed_length_bounds() {
+    assert_seed_length_bounds::<Curve>();
 }

@@ -13,6 +13,8 @@ use crate::{
 /// SLIP-0010 master key generation.
 pub trait Slip10MasterKey {
     /// Generates a SLIP-0010 master private key from a seed.
+    ///
+    /// Per SLIP-0010, `seed` must be between 16 and 64 bytes (128 to 512 bits) in length.
     fn new_slip10(seed: &[u8]) -> Result<Self>
     where
         Self: Sized;
@@ -49,6 +51,8 @@ where
     C: Curve<PrivateKey: CurvePrivateKey<Bytes = [u8; 32]>>,
 {
     fn new_slip10(seed: &[u8]) -> Result<Self> {
+        validate_seed(seed)?;
+
         let (mut left, mut right) = derive_master_key_parts(C::HMAC_KEY, seed);
 
         let mut retry_buf = Zeroizing::new([0u8; 64]);

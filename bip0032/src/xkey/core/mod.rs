@@ -8,7 +8,26 @@ mod private;
 mod public;
 
 pub use self::{private::ExtendedPrivateKey, public::ExtendedPublicKey};
-use crate::path::ChildNumber;
+use crate::{
+    error::{Error, ErrorKind, Result},
+    path::ChildNumber,
+};
+
+/// Minimum BIP-0032 / SLIP-0010 seed length in bytes (128 bits).
+pub(crate) const MIN_SEED_LENGTH: usize = 16;
+/// Maximum BIP-0032 / SLIP-0010 seed length in bytes (512 bits).
+pub(crate) const MAX_SEED_LENGTH: usize = 64;
+
+pub(crate) fn validate_seed(seed: &[u8]) -> Result<()> {
+    if !(MIN_SEED_LENGTH..=MAX_SEED_LENGTH).contains(&seed.len()) {
+        return Err(Error::new(
+            ErrorKind::InvalidSeed,
+            "seed length must be between 16 and 64 bytes",
+        )
+        .with_context("seed_len", seed.len()));
+    }
+    Ok(())
+}
 
 /// Common metadata for extended keys (depth, parent link, and chain code).
 #[derive(Clone, Debug, Eq, PartialEq)]

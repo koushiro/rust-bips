@@ -29,10 +29,14 @@ impl<C: Curve> Clone for ExtendedPrivateKey<C> {
 
 impl<C: Curve> ExtendedPrivateKey<C> {
     /// Generates a master extended private key from a seed.
+    ///
+    /// Per BIP-0032, `seed` must be between 16 and 64 bytes (128 to 512 bits) in length.
     pub fn new(seed: &[u8]) -> Result<Self>
     where
         C::PrivateKey: CurvePrivateKey<Bytes = [u8; 32]>,
     {
+        validate_seed(seed)?;
+
         let (master_key, chain_code) = derive_master_key_parts(C::HMAC_KEY, seed);
 
         let meta = ExtendedKeyMetadata::master(*chain_code);
