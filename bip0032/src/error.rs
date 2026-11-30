@@ -17,6 +17,8 @@ pub type Result<T, E = Error> = core::result::Result<T, E>;
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ErrorKind {
+    /// Invalid seed input.
+    InvalidSeed,
     /// Invalid derivation path input.
     InvalidPath,
     /// Invalid extended key payload input.
@@ -136,6 +138,7 @@ impl Error {
 impl fmt::Display for ErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            ErrorKind::InvalidSeed => f.write_str("InvalidSeed"),
             ErrorKind::InvalidPath => f.write_str("InvalidPath"),
             ErrorKind::InvalidPayload => f.write_str("InvalidPayload"),
             ErrorKind::InvalidVersion => f.write_str("InvalidVersion"),

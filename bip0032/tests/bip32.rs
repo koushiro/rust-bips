@@ -267,11 +267,10 @@ fn test_vector_5_invalid_extended_keys() {
     assert_invalid_case_for_all_backends(&invalid_xpub, &invalid_xprv);
 }
 
-fn assert_derive_path_and_edges<B: Secp256k1Backend>() {
+fn assert_derive_path_matches_derive_child<B: Secp256k1Backend>() {
     let seed = const_hex::decode("000102030405060708090a0b0c0d0e0f").unwrap();
     let master = ExtendedPrivateKey::<Curve<B>>::new(&seed).unwrap();
 
-    // Verify derive_path matches step-by-step derive_child across path shapes.
     for path_str in ["m", "m/0'", "m/0", "m/84'/0'/0'", "m/0'/1/2'/2/1000000000", "m/0/1/2"] {
         let path = path_str.parse::<DerivationPath>().unwrap();
         let via_path = master.derive_path(&path).unwrap();
@@ -291,12 +290,17 @@ fn assert_derive_path_and_edges<B: Secp256k1Backend>() {
             via_steps.encode_with(Version::XPRV).unwrap().to_string(),
         );
     }
+}
 
-    // Verify public key derivation matches private derivation for non-hardened paths.
+fn assert_public_derivation_matches_private<B: Secp256k1Backend>() {
+    let seed = const_hex::decode("000102030405060708090a0b0c0d0e0f").unwrap();
+    let master = ExtendedPrivateKey::<Curve<B>>::new(&seed).unwrap();
     let account = master.derive_path(&"m/84'/0'/0'".parse().unwrap()).unwrap();
     let rel_path: DerivationPath = "0/1/2".parse().unwrap();
+
     let priv_child_pub = account.derive_path(&rel_path).unwrap().public_key();
     let pub_child = account.public_key().derive_path(&rel_path).unwrap();
+
     assert_eq!(pub_child.depth(), priv_child_pub.depth());
     assert_eq!(pub_child.child_number(), priv_child_pub.child_number());
     assert_eq!(pub_child.parent_fingerprint(), priv_child_pub.parent_fingerprint());
@@ -306,8 +310,11 @@ fn assert_derive_path_and_edges<B: Secp256k1Backend>() {
         pub_child.encode_with(Version::XPUB).unwrap().to_string(),
         priv_child_pub.encode_with(Version::XPUB).unwrap().to_string(),
     );
+}
 
-    // Verify depth overflow (> 255) is rejected rather than saturating.
+fn assert_depth_overflow<B: Secp256k1Backend>() {
+    let seed = const_hex::decode("000102030405060708090a0b0c0d0e0f").unwrap();
+    let master = ExtendedPrivateKey::<Curve<B>>::new(&seed).unwrap();
     let deep_path = DerivationPath::from(vec![ChildNumber::new(0, true).unwrap(); 255]);
     let depth_255 = master.derive_path(&deep_path).unwrap();
     assert_eq!(depth_255.depth(), 255);
@@ -321,10 +328,14 @@ fn assert_derive_path_and_edges<B: Secp256k1Backend>() {
         .err()
         .unwrap();
     assert_eq!(pub_err.kind(), ErrorKind::InvalidDerivation);
+}
 
-    // Verify zero tweak is accepted consistently across backends.
+fn assert_zero_tweak<B: Secp256k1Backend>() {
+    let seed = const_hex::decode("000102030405060708090a0b0c0d0e0f").unwrap();
+    let master = ExtendedPrivateKey::<Curve<B>>::new(&seed).unwrap();
     let zero_tweak = [0u8; 32];
     let priv_bytes = master.to_bytes();
+
     let sk = <B::PrivateKey as CurvePrivateKey>::from_bytes(&priv_bytes).ok().unwrap();
     let sk_tweaked = sk.add_tweak(&zero_tweak).ok().unwrap();
     assert_eq!(CurvePrivateKey::to_bytes(&sk_tweaked), *priv_bytes);
@@ -334,10 +345,52 @@ fn assert_derive_path_and_edges<B: Secp256k1Backend>() {
     assert_eq!(CurvePublicKey::to_bytes(&pk_tweaked), CurvePublicKey::to_bytes(&pk));
 }
 
+fn assert_seed_length_bounds<B: Secp256k1Backend>() {
+    for len in [0, 15, 65, 128] {
+        let err = ExtendedPrivateKey::<Curve<B>>::new(&vec![0x42; len]).err().unwrap();
+        assert_eq!(err.kind(), ErrorKind::InvalidSeed);
+    }
+    for len in [16, 32, 64] {
+        assert!(ExtendedPrivateKey::<Curve<B>>::new(&vec![0x42; len]).is_ok());
+    }
+}
+
 #[test]
-fn test_derive_path_and_edge_cases() {
+fn test_derive_path_matches_derive_child() {
     #[cfg(feature = "k256")]
-    assert_derive_path_and_edges::<K256Backend>();
+    assert_derive_path_matches_derive_child::<K256Backend>();
     #[cfg(feature = "secp256k1")]
-    assert_derive_path_and_edges::<Secp256k1FfiBackend>();
+    assert_derive_path_matches_derive_child::<Secp256k1FfiBackend>();
+}
+
+#[test]
+fn test_public_derivation_matches_private() {
+    #[cfg(feature = "k256")]
+    assert_public_derivation_matches_private::<K256Backend>();
+    #[cfg(feature = "secp256k1")]
+    assert_public_derivation_matches_private::<Secp256k1FfiBackend>();
+}
+
+#[test]
+fn test_depth_overflow() {
+    #[cfg(feature = "k256")]
+    assert_depth_overflow::<K256Backend>();
+    #[cfg(feature = "secp256k1")]
+    assert_depth_overflow::<Secp256k1FfiBackend>();
+}
+
+#[test]
+fn test_zero_tweak() {
+    #[cfg(feature = "k256")]
+    assert_zero_tweak::<K256Backend>();
+    #[cfg(feature = "secp256k1")]
+    assert_zero_tweak::<Secp256k1FfiBackend>();
+}
+
+#[test]
+fn test_seed_length_bounds() {
+    #[cfg(feature = "k256")]
+    assert_seed_length_bounds::<K256Backend>();
+    #[cfg(feature = "secp256k1")]
+    assert_seed_length_bounds::<Secp256k1FfiBackend>();
 }
