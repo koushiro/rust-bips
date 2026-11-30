@@ -18,5 +18,3 @@ impl<B: Nist256p1Backend> Curve for Nist256p1Curve<B> {
 }
 
 impl<B: Nist256p1Backend> Slip10Curve for Nist256p1Curve<B> {}
-
-impl<B: Nist256p1Backend> Slip10NonHardenedCurve for Nist256p1Curve<B> {}

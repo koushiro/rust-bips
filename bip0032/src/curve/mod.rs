@@ -59,7 +59,13 @@ pub trait TweakableKey: Sized {
 }
 
 /// Marker trait for BIP32-encodable curves.
-pub trait Bip32Curve: Curve {}
+pub trait Bip32Curve:
+    Curve<
+        PublicKey: CurvePublicKey<Bytes = [u8; 33]> + TweakableKey,
+        PrivateKey: CurvePrivateKey<Bytes = [u8; 32]> + TweakableKey,
+    >
+{
+}
 
 mod error;
 #[cfg(feature = "slip10")]

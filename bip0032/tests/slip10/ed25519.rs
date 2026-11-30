@@ -120,7 +120,7 @@ fn slip10_ed25519_depth_overflow() {
     use bip0032::{
         ChildNumber, DerivationPath, ErrorKind, ExtendedPrivateKey, HardenedChildNumber,
         HardenedDerivationPath,
-        slip10::{Slip10HardenedOnlyDerivation, Slip10MasterKey},
+        slip10::{Slip10HardenedDerivation, Slip10MasterKey},
     };
 
     let seed = const_hex::decode("000102030405060708090a0b0c0d0e0f").unwrap();
@@ -132,11 +132,11 @@ fn slip10_ed25519_depth_overflow() {
             255
         ]))
         .unwrap();
-    let depth_255 = master.derive_slip10_path(&deep_path).unwrap();
+    let depth_255 = master.derive_slip10_hardened_path(&deep_path).unwrap();
     assert_eq!(depth_255.depth(), 255);
 
     let err = depth_255
-        .derive_slip10_child(HardenedChildNumber::new(0).unwrap())
+        .derive_slip10_hardened_child(HardenedChildNumber::new(0).unwrap())
         .err()
         .unwrap();
     assert_eq!(err.kind(), ErrorKind::InvalidDerivation);

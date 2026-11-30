@@ -3,7 +3,7 @@
 use bip0032::curve::nist256p1::{Nist256p1Curve, P256Backend};
 
 mod common;
-use common::{Case, assert_nonhardened_private_case, assert_nonhardened_public_case};
+use common::{Case, assert_private_case, assert_public_case};
 
 type Curve = Nist256p1Curve<P256Backend>;
 
@@ -57,7 +57,7 @@ fn slip10_nist256p1_vector_1() {
     ];
 
     for case in &cases {
-        assert_nonhardened_private_case::<Curve>(seed, case);
+        assert_private_case::<Curve>(seed, case);
     }
 }
 
@@ -111,10 +111,10 @@ fn slip10_nist256p1_vector_2_private_and_public() {
     ];
 
     for case in &cases {
-        assert_nonhardened_private_case::<Curve>(seed, case);
+        assert_private_case::<Curve>(seed, case);
     }
 
-    assert_nonhardened_public_case::<Curve>(seed, &cases[1]);
+    assert_public_case::<Curve>(seed, &cases[1]);
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn slip10_nist256p1_derivation_retry() {
     ];
 
     for case in &cases {
-        assert_nonhardened_private_case::<Curve>(seed, case);
+        assert_private_case::<Curve>(seed, case);
     }
 }
 
@@ -162,7 +162,7 @@ fn slip10_nist256p1_seed_retry() {
         public: "0383619fadcde31063d8c5cb00dbfe1713f3e6fa169d8541a798752a1c1ca0cb20",
     };
 
-    assert_nonhardened_private_case::<Curve>(seed, &case);
+    assert_private_case::<Curve>(seed, &case);
 }
 
 #[test]
@@ -170,29 +170,23 @@ fn slip10_nist256p1_depth_overflow_and_zero_tweak() {
     use bip0032::{
         ChildNumber, DerivationPath, ErrorKind, ExtendedPrivateKey,
         curve::{CurvePrivateKey, CurvePublicKey, TweakableKey, nist256p1::Nist256p1Backend},
-        slip10::{Slip10MasterKey, Slip10NonHardenedDerivation},
+        slip10::{Slip10Derivation, Slip10MasterKey},
     };
 
     let seed = const_hex::decode("000102030405060708090a0b0c0d0e0f").unwrap();
     let master = ExtendedPrivateKey::<Curve>::new_slip10(&seed).unwrap();
     let deep_path = DerivationPath::from(vec![ChildNumber::new(0, true).unwrap(); 255]);
-    let depth_255 = Slip10NonHardenedDerivation::derive_slip10_path(&master, &deep_path).unwrap();
+    let depth_255 = master.derive_slip10_path(&deep_path).unwrap();
     assert_eq!(depth_255.depth(), 255);
 
-    let err = Slip10NonHardenedDerivation::derive_slip10_child(
-        &depth_255,
-        ChildNumber::new(0, true).unwrap(),
-    )
-    .err()
-    .unwrap();
+    let err = depth_255.derive_slip10_child(ChildNumber::new(0, true).unwrap()).err().unwrap();
     assert_eq!(err.kind(), ErrorKind::InvalidDerivation);
 
-    let pub_err = Slip10NonHardenedDerivation::derive_slip10_child(
-        &depth_255.public_key(),
-        ChildNumber::new(0, false).unwrap(),
-    )
-    .err()
-    .unwrap();
+    let pub_err = depth_255
+        .public_key()
+        .derive_slip10_child(ChildNumber::new(0, false).unwrap())
+        .err()
+        .unwrap();
     assert_eq!(pub_err.kind(), ErrorKind::InvalidDerivation);
 
     let zero_tweak = [0u8; 32];

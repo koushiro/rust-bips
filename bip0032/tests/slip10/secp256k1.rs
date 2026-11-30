@@ -3,13 +3,13 @@
 use bip0032::curve::secp256k1::*;
 
 mod common;
-use common::{Case, assert_nonhardened_private_case, assert_nonhardened_public_case};
+use common::{Case, assert_private_case, assert_public_case};
 
 type Curve<B> = Secp256k1Curve<B>;
 
 fn run_private_cases<B: Secp256k1Backend>(seed: &str, cases: &[Case]) {
     for case in cases {
-        assert_nonhardened_private_case::<Curve<B>>(seed, case);
+        assert_private_case::<Curve<B>>(seed, case);
     }
 }
 
@@ -22,7 +22,7 @@ fn run_private_cases_for_all_backends(seed: &str, cases: &[Case]) {
 
 fn run_public_cases<B: Secp256k1Backend>(seed: &str, cases: &[Case]) {
     for case in cases {
-        assert_nonhardened_public_case::<Curve<B>>(seed, case);
+        assert_public_case::<Curve<B>>(seed, case);
     }
 }
 
