@@ -1,8 +1,8 @@
 //! Curve abstractions and specific curve implementations.
 
-use zeroize::{Zeroize, Zeroizing};
+use core::error::Error;
 
-use crate::error::IntoErrorSource;
+use zeroize::{Zeroize, Zeroizing};
 
 /// Curve parameters for HD derivation.
 pub trait Curve {
@@ -18,7 +18,7 @@ pub trait Curve {
 /// Public key capabilities for a curve.
 pub trait CurvePublicKey: Clone {
     /// Backend-specific error type.
-    type Error: IntoErrorSource + Send + Sync + 'static;
+    type Error: Error + Send + Sync + 'static;
     /// Serialized key representation.
     type Bytes: AsRef<[u8]> + Clone;
 
@@ -32,7 +32,7 @@ pub trait CurvePublicKey: Clone {
 /// Private key capabilities for a curve.
 pub trait CurvePrivateKey: Clone {
     /// Backend-specific error type.
-    type Error: IntoErrorSource + Send + Sync + 'static;
+    type Error: Error + Send + Sync + 'static;
     /// Corresponding public key type.
     type PublicKey: CurvePublicKey<Error = Self::Error>;
     /// Serialized key representation.
@@ -57,7 +57,7 @@ pub trait CurvePrivateKey: Clone {
 /// Keys that support tweak addition.
 pub trait TweakableKey: Sized {
     /// Backend-specific error type.
-    type Error: IntoErrorSource + Send + Sync + 'static;
+    type Error: Error + Send + Sync + 'static;
 
     /// Returns a tweaked key.
     fn add_tweak(&self, tweak: &[u8; 32]) -> Result<Self, Self::Error>;
