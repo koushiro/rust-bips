@@ -1,7 +1,7 @@
 //! Extended key payload serialization and deserialization.
 
 #[cfg(not(feature = "std"))]
-use alloc::format;
+use alloc::{format, string::ToString};
 
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
@@ -90,11 +90,11 @@ impl core::str::FromStr for ExtendedKeyPayload {
                 .set_source({
                     #[cfg(feature = "std")]
                     {
-                        anyhow::Error::new(err)
+                        err
                     }
                     #[cfg(not(feature = "std"))]
                     {
-                        anyhow::Error::msg(err)
+                        err.to_string()
                     }
                 })
         })?;

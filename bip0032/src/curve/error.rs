@@ -1,10 +1,10 @@
 //! Curve-related error helpers.
 
 #[cfg(not(feature = "std"))]
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use core::{error, fmt};
 
-use crate::error::{ErrorSource, IntoErrorSource};
+use crate::error::ErrorSource;
 
 /// Common curve error type.
 pub struct CurveError(ErrorSource);
@@ -12,21 +12,14 @@ pub struct CurveError(ErrorSource);
 impl CurveError {
     /// Creates a curve error from a source error.
     #[cfg(feature = "std")]
-    pub fn new<E>(error: E) -> Self
-    where
-        E: IntoErrorSource,
-    {
-        Self(error.into_error_source())
+    pub fn new(error: impl Into<ErrorSource>) -> Self {
+        Self(error.into())
     }
 
-    /// Creates a curve error from a source error.
+    /// Creates a curve error from a displayable error value.
     #[cfg(not(feature = "std"))]
-    pub fn new<E>(error: E) -> Self
-    where
-        E: fmt::Display + fmt::Debug + Send + Sync + 'static,
-    {
-        let error = anyhow::Error::msg(error);
-        Self(error.into_error_source())
+    pub fn new(error: impl fmt::Display) -> Self {
+        Self(ErrorSource::from(error.to_string()))
     }
 }
 
@@ -39,12 +32,6 @@ impl fmt::Debug for CurveError {
 impl fmt::Display for CurveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(&self.0, f)
-    }
-}
-
-impl From<ErrorSource> for CurveError {
-    fn from(error: ErrorSource) -> Self {
-        Self(error)
     }
 }
 
@@ -62,6 +49,6 @@ impl From<&'static str> for CurveError {
 
 impl error::Error for CurveError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        Some(self.0.as_error())
+        Some(self.0.as_ref())
     }
 }
