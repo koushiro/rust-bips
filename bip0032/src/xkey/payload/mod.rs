@@ -3,7 +3,7 @@
 #[cfg(not(feature = "std"))]
 use alloc::format;
 
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 mod version;
 
@@ -29,6 +29,8 @@ impl Drop for ExtendedKeyPayload {
         self.key_data.zeroize();
     }
 }
+
+impl ZeroizeOnDrop for ExtendedKeyPayload {}
 
 impl ExtendedKeyPayload {
     /// Returns the version bytes.

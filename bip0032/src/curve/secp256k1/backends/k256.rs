@@ -50,8 +50,8 @@ impl CurvePrivateKey for SecretKey {
         SecretKey::from_slice(bytes).map_err(CurveError::new)
     }
 
-    fn to_bytes(&self) -> Self::Bytes {
-        self.to_bytes().into()
+    fn to_bytes(&self) -> Zeroizing<Self::Bytes> {
+        Zeroizing::new(self.to_bytes().into())
     }
 
     fn to_public(&self) -> Self::PublicKey {
@@ -60,6 +60,8 @@ impl CurvePrivateKey for SecretKey {
 
     fn zeroize(&mut self) {
         // `k256::SecretKey` implements `ZeroizeOnDrop`, so `Drop` handles cleanup.
+        const fn assert_zeroize_on_drop<T: zeroize::ZeroizeOnDrop>() {}
+        assert_zeroize_on_drop::<Self>();
     }
 }
 
@@ -68,13 +70,15 @@ impl TweakableKey for SecretKey {
 
     fn add_tweak(&self, tweak: &[u8; 32]) -> Result<Self, Self::Error> {
         let tweak_scalar = Zeroizing::new(scalar_from_bytes(tweak)?);
-        let key_scalar = self.to_nonzero_scalar();
+        let key_scalar = Zeroizing::new(self.to_nonzero_scalar());
 
-        let child = Zeroizing::new(*tweak_scalar + *key_scalar);
-        let child_nonzero = Option::<NonZeroScalar>::from(NonZeroScalar::new(*child))
-            .ok_or_else(|| CurveError::from("invalid child secret key"))?;
+        let child = Zeroizing::new(*tweak_scalar + **key_scalar);
+        let child_nonzero = Zeroizing::new(
+            Option::<NonZeroScalar>::from(NonZeroScalar::new(*child))
+                .ok_or_else(|| CurveError::from("invalid child secret key"))?,
+        );
 
-        Ok(SecretKey::from(child_nonzero))
+        Ok(SecretKey::from(&*child_nonzero))
     }
 }
 

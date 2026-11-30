@@ -118,7 +118,7 @@ pub fn assert_zero_tweak<C: Slip10Curve>() {
     let priv_bytes = master.to_bytes();
     let sk = <C::PrivateKey as CurvePrivateKey>::from_bytes(&priv_bytes).ok().unwrap();
     let sk_tweaked = sk.add_tweak(&zero_tweak).ok().unwrap();
-    assert_eq!(CurvePrivateKey::to_bytes(&sk_tweaked), *priv_bytes);
+    assert_eq!(CurvePrivateKey::to_bytes(&sk_tweaked), priv_bytes);
 
     let pk = sk.to_public();
     let pk_tweaked = pk.add_tweak(&zero_tweak).ok().unwrap();
