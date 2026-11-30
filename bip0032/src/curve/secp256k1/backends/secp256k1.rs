@@ -13,7 +13,6 @@ struct ScalarGuard(Scalar);
 
 impl ScalarGuard {
     fn from_bytes(bytes: &[u8; 32]) -> Result<Self, CurveError> {
-        let bytes = Zeroizing::new(*bytes);
         Scalar::from_be_bytes(*bytes).map(Self).map_err(CurveError::new)
     }
 }
@@ -62,8 +61,8 @@ impl CurvePrivateKey for SecretKey {
         SecretKey::from_secret_bytes(*bytes).map_err(CurveError::new)
     }
 
-    fn to_bytes(&self) -> Self::Bytes {
-        self.to_secret_bytes()
+    fn to_bytes(&self) -> Zeroizing<Self::Bytes> {
+        Zeroizing::new(self.to_secret_bytes())
     }
 
     fn to_public(&self) -> Self::PublicKey {

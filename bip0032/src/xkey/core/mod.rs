@@ -2,7 +2,7 @@
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha512;
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 mod private;
 mod public;
@@ -49,20 +49,13 @@ impl ExtendedKeyMetadata {
     }
 }
 
-impl Zeroize for ExtendedKeyMetadata {
-    fn zeroize(&mut self) {
-        self.depth = 0;
-        self.parent_fingerprint = [0u8; 4];
-        self.child_number = ChildNumber::from_bytes([0u8; 4]);
+impl Drop for ExtendedKeyMetadata {
+    fn drop(&mut self) {
         self.chain_code.zeroize();
     }
 }
 
-impl Drop for ExtendedKeyMetadata {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
+impl ZeroizeOnDrop for ExtendedKeyMetadata {}
 
 pub(crate) fn key_fingerprint(public_key_bytes: &[u8]) -> [u8; 4] {
     use sha2::Digest;
@@ -89,6 +82,12 @@ pub(crate) fn hmac_sha512_split(
     key: &[u8],
     f: impl FnOnce(&mut Hmac<Sha512>),
 ) -> (Zeroizing<[u8; 32]>, Zeroizing<[u8; 32]>) {
+    {
+        // Ensure `sha2/zeroize` is enabled so `Hmac<Sha512>` clears its internal SHA-512 state on drop.
+        const fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+        assert_zeroize_on_drop::<sha2::block_api::Sha512VarCore>();
+    }
+
     let mut mac = Hmac::<Sha512>::new_from_slice(key)
         .expect("HMAC-SHA512 must accept the provided key length");
 

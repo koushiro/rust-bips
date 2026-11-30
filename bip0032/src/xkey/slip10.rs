@@ -152,7 +152,7 @@ impl<C: Slip10Curve> ExtendedPrivateKey<C> {
         // Cache the serialized parent public key when computed for non-hardened HMAC input so
         // fingerprint calculation can reuse it without a second `to_public()` scalar multiply.
         let parent_public_bytes = if hardened {
-            let private_bytes = Zeroizing::new(CurvePrivateKey::to_bytes(&self.private_key));
+            let private_bytes = CurvePrivateKey::to_bytes(&self.private_key);
             data[1..33].copy_from_slice(private_bytes.as_ref());
             data[33..].copy_from_slice(&child_bytes);
             None

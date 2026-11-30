@@ -3,7 +3,7 @@ use alloc::format;
 use core::str::FromStr;
 
 use hmac::Mac;
-use zeroize::Zeroizing;
+use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use super::*;
 use crate::{
@@ -83,11 +83,8 @@ impl<C: Curve> ExtendedPrivateKey<C> {
     /// # Warning
     ///
     /// Exposes raw private key material. Handle with care.
-    pub fn to_bytes(&self) -> Zeroizing<<C::PrivateKey as CurvePrivateKey>::Bytes>
-    where
-        <C::PrivateKey as CurvePrivateKey>::Bytes: zeroize::Zeroize,
-    {
-        Zeroizing::new(CurvePrivateKey::to_bytes(&self.private_key))
+    pub fn to_bytes(&self) -> Zeroizing<<C::PrivateKey as CurvePrivateKey>::Bytes> {
+        CurvePrivateKey::to_bytes(&self.private_key)
     }
 }
 
@@ -166,6 +163,8 @@ impl<C: Curve> Drop for ExtendedPrivateKey<C> {
         CurvePrivateKey::zeroize(&mut self.private_key);
     }
 }
+
+impl<C: Curve> ZeroizeOnDrop for ExtendedPrivateKey<C> {}
 
 // BIP32 encoding
 impl<C: Bip32Curve> ExtendedPrivateKey<C> {

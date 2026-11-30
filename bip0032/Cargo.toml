@@ -47,14 +47,14 @@ secp256k1 = ["dep:secp256k1"]
 # Optional SLIP-0010 extension (support secp256k1/nist256p1/ed25519 curve)
 slip10 = []
 p256 = ["slip10", "p256/arithmetic"]
-ed25519-dalek = ["slip10", "ed25519-dalek/fast"]
+ed25519-dalek = ["slip10", "ed25519-dalek/fast", "ed25519-dalek/zeroize"]
 
 [dependencies]
 anyhow = { version = "1.0", default-features = false }
 bs58 = { version = "0.5", default-features = false, features = ["check"] }
 hmac = { version = "0.13", default-features = false, features = ["zeroize"] }
 ripemd = { version = "0.2", default-features = false }
-sha2 = { version = "0.11", default-features = false }
+sha2 = { version = "0.11", default-features = false, features = ["zeroize"] }
 zeroize = { version = "1.8", default-features = false }
 
 ###############################################################################

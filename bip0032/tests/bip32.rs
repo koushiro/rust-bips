@@ -338,7 +338,7 @@ fn assert_zero_tweak<B: Secp256k1Backend>() {
 
     let sk = <B::PrivateKey as CurvePrivateKey>::from_bytes(&priv_bytes).ok().unwrap();
     let sk_tweaked = sk.add_tweak(&zero_tweak).ok().unwrap();
-    assert_eq!(CurvePrivateKey::to_bytes(&sk_tweaked), *priv_bytes);
+    assert_eq!(CurvePrivateKey::to_bytes(&sk_tweaked), priv_bytes);
 
     let pk = sk.to_public();
     let pk_tweaked = pk.add_tweak(&zero_tweak).ok().unwrap();

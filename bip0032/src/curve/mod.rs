@@ -1,5 +1,7 @@
 //! Curve abstractions and specific curve implementations.
 
+use zeroize::{Zeroize, Zeroizing};
+
 use crate::error::IntoErrorSource;
 
 /// Curve parameters for HD derivation.
@@ -34,19 +36,22 @@ pub trait CurvePrivateKey: Clone {
     /// Corresponding public key type.
     type PublicKey: CurvePublicKey<Error = Self::Error>;
     /// Serialized key representation.
-    type Bytes: AsRef<[u8]> + Clone;
+    type Bytes: AsRef<[u8]> + Clone + Zeroize;
 
     /// Parses a private key from bytes.
     fn from_bytes(bytes: &Self::Bytes) -> Result<Self, Self::Error>;
 
-    /// Serializes a private key to bytes.
-    fn to_bytes(&self) -> Self::Bytes;
+    /// Serializes a private key to zeroizing bytes.
+    fn to_bytes(&self) -> Zeroizing<Self::Bytes>;
 
     /// Returns the corresponding public key.
     fn to_public(&self) -> Self::PublicKey;
 
-    /// Zeroizes this private key if possible.
-    fn zeroize(&mut self) {}
+    /// Zeroizes this private key in place.
+    ///
+    /// Backends whose private key type already implements [`zeroize::ZeroizeOnDrop`]
+    /// may leave this method empty since `Drop` handles cleanup.
+    fn zeroize(&mut self);
 }
 
 /// Keys that support tweak addition.
