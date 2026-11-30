@@ -53,11 +53,7 @@ impl<C: Curve> ExtendedPublicKey<C> {
     }
 }
 
-impl<C> ExtendedPublicKey<C>
-where
-    C: Bip32Curve,
-    C::PublicKey: TweakableKey,
-{
+impl<C: Bip32Curve> ExtendedPublicKey<C> {
     fn _derive_child(&self, child: ChildNumber, compute_fingerprint: bool) -> Result<Self> {
         let depth = self.meta.depth.checked_add(1).ok_or_else(|| {
             Error::new(ErrorKind::InvalidDerivation, "maximum derivation depth exceeded")
@@ -120,11 +116,7 @@ where
 }
 
 // BIP32 encoding
-impl<C> ExtendedPublicKey<C>
-where
-    C: Bip32Curve,
-    C::PublicKey: CurvePublicKey<Bytes = [u8; 33]>,
-{
+impl<C: Bip32Curve> ExtendedPublicKey<C> {
     /// Encodes this key with the specified version bytes.
     pub fn encode_with(&self, version: Version) -> Result<ExtendedKeyPayload> {
         if !version.is_public() {
@@ -146,11 +138,7 @@ where
 }
 
 // BIP32 decoding
-impl<C> FromStr for ExtendedPublicKey<C>
-where
-    C: Bip32Curve,
-    C::PublicKey: CurvePublicKey<Bytes = [u8; 33]>,
-{
+impl<C: Bip32Curve> FromStr for ExtendedPublicKey<C> {
     type Err = Error;
 
     fn from_str(encoded: &str) -> Result<Self> {
@@ -159,11 +147,7 @@ where
     }
 }
 
-impl<C> TryFrom<ExtendedKeyPayload> for ExtendedPublicKey<C>
-where
-    C: Bip32Curve,
-    C::PublicKey: CurvePublicKey<Bytes = [u8; 33]>,
-{
+impl<C: Bip32Curve> TryFrom<ExtendedKeyPayload> for ExtendedPublicKey<C> {
     type Error = Error;
 
     fn try_from(payload: ExtendedKeyPayload) -> Result<Self> {

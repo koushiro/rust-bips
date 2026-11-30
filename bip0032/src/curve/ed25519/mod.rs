@@ -35,6 +35,4 @@ impl<B: Ed25519Backend> Curve for Ed25519Curve<B> {
     type PrivateKey = <B as Ed25519Backend>::PrivateKey;
 }
 
-impl<B: Ed25519Backend> Slip10Curve for Ed25519Curve<B> {}
-
-impl<B: Ed25519Backend> Slip10HardenedOnlyCurve for Ed25519Curve<B> {}
+impl<B: Ed25519Backend> Slip10HardenedCurve for Ed25519Curve<B> {}

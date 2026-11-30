@@ -19,16 +19,11 @@ pub fn decode_hex<const N: usize>(value: &str) -> [u8; N] {
     out
 }
 
-pub fn assert_hardened_private_case<C>(seed: &str, case: &Case)
-where
-    C: Slip10HardenedOnlyCurve,
-    C::PrivateKey: CurvePrivateKey<Bytes = [u8; 32]>,
-    C::PublicKey: CurvePublicKey<Bytes = [u8; 33]>,
-{
+pub fn assert_hardened_private_case<C: Slip10HardenedCurve>(seed: &str, case: &Case) {
     let seed = const_hex::decode(seed).expect("seed hex decode failed");
-    let master = <ExtendedPrivateKey<C> as Slip10MasterKey>::new_slip10(&seed).unwrap();
+    let master = ExtendedPrivateKey::<C>::new_slip10(&seed).unwrap();
     let path = case.path.parse::<HardenedDerivationPath>().unwrap();
-    let derived = Slip10HardenedOnlyDerivation::derive_slip10_path(&master, &path).unwrap();
+    let derived = master.derive_slip10_hardened_path(&path).unwrap();
 
     assert_eq!(derived.parent_fingerprint(), decode_hex(case.fingerprint));
     assert_eq!(derived.chain_code(), decode_hex(case.chain_code));
@@ -40,16 +35,11 @@ where
     assert_eq!(public_bytes, decode_hex(case.public));
 }
 
-pub fn assert_nonhardened_private_case<C>(seed: &str, case: &Case)
-where
-    C: Slip10NonHardenedCurve,
-    C::PrivateKey: CurvePrivateKey<Bytes = [u8; 32]> + TweakableKey,
-    C::PublicKey: CurvePublicKey<Bytes = [u8; 33]> + TweakableKey,
-{
+pub fn assert_private_case<C: Slip10Curve>(seed: &str, case: &Case) {
     let seed = const_hex::decode(seed).expect("seed hex decode failed");
-    let master = <ExtendedPrivateKey<C> as Slip10MasterKey>::new_slip10(&seed).unwrap();
+    let master = ExtendedPrivateKey::<C>::new_slip10(&seed).unwrap();
     let path = case.path.parse::<DerivationPath>().unwrap();
-    let derived = Slip10NonHardenedDerivation::derive_slip10_path(&master, &path).unwrap();
+    let derived = master.derive_slip10_path(&path).unwrap();
 
     assert_eq!(derived.parent_fingerprint(), decode_hex(case.fingerprint));
     assert_eq!(derived.chain_code(), decode_hex(case.chain_code));
@@ -61,17 +51,12 @@ where
     assert_eq!(public_bytes, decode_hex(case.public));
 }
 
-pub fn assert_nonhardened_public_case<C>(seed: &str, case: &Case)
-where
-    C: Slip10NonHardenedCurve,
-    C::PrivateKey: CurvePrivateKey<Bytes = [u8; 32]> + TweakableKey,
-    C::PublicKey: CurvePublicKey<Bytes = [u8; 33]> + TweakableKey,
-{
+pub fn assert_public_case<C: Slip10Curve>(seed: &str, case: &Case) {
     let seed = const_hex::decode(seed).expect("seed hex decode failed");
-    let master = <ExtendedPrivateKey<C> as Slip10MasterKey>::new_slip10(&seed).unwrap();
+    let master = ExtendedPrivateKey::<C>::new_slip10(&seed).unwrap();
     let master_public = master.public_key();
     let path = case.path.parse::<DerivationPath>().unwrap();
-    let derived = Slip10NonHardenedDerivation::derive_slip10_path(&master_public, &path).unwrap();
+    let derived = master_public.derive_slip10_path(&path).unwrap();
 
     assert_eq!(derived.parent_fingerprint(), decode_hex(case.fingerprint));
     assert_eq!(derived.chain_code(), decode_hex(case.chain_code));

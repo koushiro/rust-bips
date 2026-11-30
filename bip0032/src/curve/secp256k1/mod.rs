@@ -21,6 +21,3 @@ impl<B: Secp256k1Backend> Bip32Curve for Secp256k1Curve<B> {}
 
 #[cfg(feature = "slip10")]
 impl<B: Secp256k1Backend> Slip10Curve for Secp256k1Curve<B> {}
-
-#[cfg(feature = "slip10")]
-impl<B: Secp256k1Backend> Slip10NonHardenedCurve for Secp256k1Curve<B> {}

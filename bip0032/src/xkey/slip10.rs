@@ -19,35 +19,34 @@ pub trait Slip10MasterKey {
 }
 
 /// Hardened-only SLIP-0010 derivation for private keys.
-pub trait Slip10HardenedOnlyDerivation {
+pub trait Slip10HardenedDerivation {
     /// Derives a hardened child extended private key (SLIP-0010).
-    fn derive_slip10_child(&self, child: HardenedChildNumber) -> Result<Self>
+    fn derive_slip10_hardened_child(&self, child: HardenedChildNumber) -> Result<Self>
     where
         Self: Sized;
 
     /// Derives a hardened child extended private key along a path (SLIP-0010).
-    fn derive_slip10_path(&self, path: &HardenedDerivationPath) -> Result<Self>
+    fn derive_slip10_hardened_path(&self, path: &HardenedDerivationPath) -> Result<Self>
     where
         Self: Sized;
 }
 
-/// Non-hardened SLIP-0010 derivation for public/private keys.
-pub trait Slip10NonHardenedDerivation {
-    /// Derives a child extended public/private key (SLIP-0010).
+/// SLIP-0010 derivation for private/public keys.
+pub trait Slip10Derivation {
+    /// Derives a child extended private/public key (SLIP-0010).
     fn derive_slip10_child(&self, child: ChildNumber) -> Result<Self>
     where
         Self: Sized;
 
-    /// Derives a child extended public/private key along a path (SLIP-0010).
+    /// Derives a child extended private/public key along a path (SLIP-0010).
     fn derive_slip10_path(&self, path: &DerivationPath) -> Result<Self>
     where
         Self: Sized;
 }
 
-impl<C> Slip10MasterKey for ExtendedPrivateKey<C>
+impl<C: Curve> Slip10MasterKey for ExtendedPrivateKey<C>
 where
-    C: Slip10Curve,
-    C::PrivateKey: CurvePrivateKey<Bytes = [u8; 32]>,
+    C: Curve<PrivateKey: CurvePrivateKey<Bytes = [u8; 32]>>,
 {
     fn new_slip10(seed: &[u8]) -> Result<Self> {
         let (mut left, mut right) = derive_master_key_parts(C::HMAC_KEY, seed);
@@ -69,11 +68,7 @@ where
     }
 }
 
-impl<C> ExtendedPrivateKey<C>
-where
-    C: Slip10HardenedOnlyCurve,
-    C::PrivateKey: CurvePrivateKey<Bytes = [u8; 32]>,
-{
+impl<C: Slip10HardenedCurve> ExtendedPrivateKey<C> {
     fn _derive_slip10_hardened_child(
         &self,
         child: HardenedChildNumber,
@@ -120,16 +115,12 @@ where
     }
 }
 
-impl<C> Slip10HardenedOnlyDerivation for ExtendedPrivateKey<C>
-where
-    C: Slip10HardenedOnlyCurve,
-    C::PrivateKey: CurvePrivateKey<Bytes = [u8; 32]>,
-{
-    fn derive_slip10_child(&self, child: HardenedChildNumber) -> Result<Self> {
+impl<C: Slip10HardenedCurve> Slip10HardenedDerivation for ExtendedPrivateKey<C> {
+    fn derive_slip10_hardened_child(&self, child: HardenedChildNumber) -> Result<Self> {
         self._derive_slip10_hardened_child(child, true)
     }
 
-    fn derive_slip10_path(&self, path: &HardenedDerivationPath) -> Result<Self> {
+    fn derive_slip10_hardened_path(&self, path: &HardenedDerivationPath) -> Result<Self> {
         let Some((last, intermediates)) = path.children().split_last() else {
             return Ok(self.clone());
         };
@@ -144,12 +135,7 @@ where
     }
 }
 
-impl<C> ExtendedPrivateKey<C>
-where
-    C: Slip10NonHardenedCurve,
-    C::PrivateKey: CurvePrivateKey<Bytes = [u8; 32]> + TweakableKey,
-    C::PublicKey: CurvePublicKey<Bytes = [u8; 33]>,
-{
+impl<C: Slip10Curve> ExtendedPrivateKey<C> {
     fn _derive_slip10_child(&self, child: ChildNumber, compute_fingerprint: bool) -> Result<Self> {
         let depth = self.meta.depth.checked_add(1).ok_or_else(|| {
             Error::new(ErrorKind::InvalidDerivation, "maximum derivation depth exceeded")
@@ -207,12 +193,7 @@ where
     }
 }
 
-impl<C> Slip10NonHardenedDerivation for ExtendedPrivateKey<C>
-where
-    C: Slip10NonHardenedCurve,
-    C::PrivateKey: CurvePrivateKey<Bytes = [u8; 32]> + TweakableKey,
-    C::PublicKey: CurvePublicKey<Bytes = [u8; 33]>,
-{
+impl<C: Slip10Curve> Slip10Derivation for ExtendedPrivateKey<C> {
     fn derive_slip10_child(&self, child: ChildNumber) -> Result<Self> {
         self._derive_slip10_child(child, true)
     }
@@ -232,11 +213,7 @@ where
     }
 }
 
-impl<C> ExtendedPublicKey<C>
-where
-    C: Slip10NonHardenedCurve,
-    C::PublicKey: CurvePublicKey<Bytes = [u8; 33]> + TweakableKey,
-{
+impl<C: Slip10Curve> ExtendedPublicKey<C> {
     fn _derive_slip10_child(&self, child: ChildNumber, compute_fingerprint: bool) -> Result<Self> {
         let depth = self.meta.depth.checked_add(1).ok_or_else(|| {
             Error::new(ErrorKind::InvalidDerivation, "maximum derivation depth exceeded")
@@ -288,11 +265,7 @@ where
     }
 }
 
-impl<C> Slip10NonHardenedDerivation for ExtendedPublicKey<C>
-where
-    C: Slip10NonHardenedCurve,
-    C::PublicKey: CurvePublicKey<Bytes = [u8; 33]> + TweakableKey,
-{
+impl<C: Slip10Curve> Slip10Derivation for ExtendedPublicKey<C> {
     fn derive_slip10_child(&self, child: ChildNumber) -> Result<Self> {
         self._derive_slip10_child(child, true)
     }
