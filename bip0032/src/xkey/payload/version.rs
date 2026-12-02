@@ -3,7 +3,7 @@
 use core::fmt;
 
 /// Extended key version bytes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum Version {
     /// Public key version bytes.
     Public(u32),
@@ -161,7 +161,7 @@ impl Version {
 
 /// Standard extended key versions (BIP32 and common extensions).
 #[non_exhaustive]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum KnownVersion {
     /// Bitcoin mainnet **P2PKH** or **P2SH** public key version.
     Xpub,
@@ -250,6 +250,12 @@ impl KnownVersion {
         Version::Public(raw)
             .into_known_version()
             .or_else(|| Version::Private(raw).into_known_version())
+    }
+}
+
+impl From<KnownVersion> for Version {
+    fn from(version: KnownVersion) -> Self {
+        version.into_version()
     }
 }
 

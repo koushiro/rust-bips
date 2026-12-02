@@ -59,6 +59,17 @@ impl ExtendedKeyPayload {
     }
 }
 
+impl core::fmt::Debug for ExtendedKeyPayload {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ExtendedKeyPayload")
+            .field("version", &self.version)
+            .field("depth", &self.meta.depth)
+            .field("parent_fingerprint", &self.meta.parent_fingerprint)
+            .field("child_number", &self.meta.child_number)
+            .finish_non_exhaustive()
+    }
+}
+
 impl core::fmt::Display for ExtendedKeyPayload {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let serialized = self.serialize();

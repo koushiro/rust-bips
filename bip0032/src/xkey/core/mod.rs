@@ -30,13 +30,21 @@ pub(crate) fn validate_seed(seed: &[u8]) -> Result<()> {
 }
 
 /// Common metadata for extended keys (depth, parent link, and chain code).
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq, Hash)]
 pub(crate) struct ExtendedKeyMetadata {
     pub(crate) depth: u8,
     pub(crate) parent_fingerprint: [u8; 4],
     pub(crate) child_number: ChildNumber,
     pub(crate) chain_code: [u8; 32],
 }
+
+impl Drop for ExtendedKeyMetadata {
+    fn drop(&mut self) {
+        self.chain_code.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for ExtendedKeyMetadata {}
 
 impl ExtendedKeyMetadata {
     pub(crate) const fn master(chain_code: [u8; 32]) -> Self {
@@ -48,14 +56,6 @@ impl ExtendedKeyMetadata {
         }
     }
 }
-
-impl Drop for ExtendedKeyMetadata {
-    fn drop(&mut self) {
-        self.chain_code.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for ExtendedKeyMetadata {}
 
 pub(crate) fn key_fingerprint(public_key_bytes: &[u8]) -> [u8; 4] {
     use sha2::Digest;

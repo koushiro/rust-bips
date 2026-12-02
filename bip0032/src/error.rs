@@ -19,7 +19,7 @@ pub type ErrorSource = Box<dyn error::Error + Send + Sync + 'static>;
 
 /// Error categories for bip0032 operations.
 #[non_exhaustive]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum ErrorKind {
     /// Invalid seed input.
     InvalidSeed,
