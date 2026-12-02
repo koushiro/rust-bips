@@ -57,35 +57,33 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: bip0032 -> target
-      - name: Run cargo clippy
+      - name: Run cargo clippy (all features)
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Run cargo clippy (no_std, all backends)
+        run: cargo clippy -p bip0032 --no-default-features --features k256,secp256k1,p256,ed25519-dalek -- -D warnings
 
-  build-default-features:
+  check-features:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: bip0032 -> target
-      - run: cargo build -p bip0032
-
-  build-no-default-features:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: bip0032 -> target
-      - run: cargo build -p bip0032 --no-default-features
-
-  build-all-features:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: bip0032 -> target
-      - run: cargo build -p bip0032 --all-features
+      - name: Check default features
+        run: cargo check -p bip0032
+      - name: Check no_std (core)
+        run: cargo check -p bip0032 --no-default-features
+      - name: Check no_std (individual features)
+        run: |
+          cargo check -p bip0032 --no-default-features --features k256
+          cargo check -p bip0032 --no-default-features --features secp256k1
+          cargo check -p bip0032 --no-default-features --features slip10
+          cargo check -p bip0032 --no-default-features --features p256
+          cargo check -p bip0032 --no-default-features --features ed25519-dalek
+      - name: Check no_std (all backends)
+        run: cargo check -p bip0032 --no-default-features --features k256,secp256k1,p256,ed25519-dalek
+      - name: Check all features
+        run: cargo check -p bip0032 --all-features
 
   check-docs:
     runs-on: ubuntu-latest
@@ -97,6 +95,8 @@ jobs:
 
       - name: Generate docs
         run: cargo doc --no-deps -p bip0032 --lib --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
 
   check-msrv:
     runs-on: ubuntu-latest
