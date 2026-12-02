@@ -23,7 +23,7 @@ fn bench_to_seed(c: &mut Criterion) {
                     Mnemonic::new(mnemonic_type, Language::English)
                 },
                 |mnemonic| {
-                    let _seed = black_box(Seed::new(&mnemonic, ""));
+                    let _seed = black_box(Seed::new(&mnemonic, "<passphrase>"));
                 },
                 BatchSize::PerIteration,
             )
@@ -44,7 +44,7 @@ fn bench_to_seed(c: &mut Criterion) {
                     Mnemonic::generate(count).unwrap()
                 },
                 |mnemonic| {
-                    let _seed = black_box(mnemonic.to_seed(""));
+                    let _seed = black_box(mnemonic.to_seed("<passphrase>"));
                 },
                 BatchSize::PerIteration,
             )
@@ -66,7 +66,7 @@ fn bench_to_seed(c: &mut Criterion) {
                     <Mnemonic<English>>::random(count, &mut rng)
                 },
                 |mnemonic| {
-                    let _key = black_box(mnemonic.to_seed(None).unwrap());
+                    let _key = black_box(mnemonic.to_seed(Some("<passphrase>")).unwrap());
                 },
                 BatchSize::PerIteration,
             )
@@ -87,7 +87,7 @@ fn bench_to_seed(c: &mut Criterion) {
                     <Mnemonic>::generate(count)
                 },
                 |mnemonic| {
-                    let _seed = black_box(mnemonic.to_seed(""));
+                    let _seed = black_box(mnemonic.to_seed("<passphrase>"));
                 },
                 BatchSize::PerIteration,
             )
