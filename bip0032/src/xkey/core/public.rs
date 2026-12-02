@@ -1,6 +1,10 @@
 #[cfg(not(feature = "std"))]
 use alloc::format;
-use core::str::FromStr;
+use core::{
+    fmt,
+    hash::{Hash, Hasher},
+    str::FromStr,
+};
 
 use hmac::Mac;
 
@@ -23,6 +27,42 @@ pub struct ExtendedPublicKey<C: Curve> {
 impl<C: Curve> Clone for ExtendedPublicKey<C> {
     fn clone(&self) -> Self {
         Self { meta: self.meta.clone(), public_key: self.public_key.clone() }
+    }
+}
+
+impl<C: Curve> fmt::Debug for ExtendedPublicKey<C>
+where
+    C::PublicKey: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ExtendedPublicKey")
+            .field("depth", &self.meta.depth)
+            .field("parent_fingerprint", &self.meta.parent_fingerprint)
+            .field("child_number", &self.meta.child_number)
+            .field("chain_code", &self.meta.chain_code)
+            .field("public_key", &self.public_key)
+            .finish()
+    }
+}
+
+impl<C: Curve> PartialEq for ExtendedPublicKey<C>
+where
+    C::PublicKey: PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        self.meta == other.meta && self.public_key == other.public_key
+    }
+}
+
+impl<C: Curve> Eq for ExtendedPublicKey<C> where C::PublicKey: Eq {}
+
+impl<C: Curve> Hash for ExtendedPublicKey<C>
+where
+    C::PublicKey: Hash,
+{
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.meta.hash(state);
+        self.public_key.hash(state);
     }
 }
 

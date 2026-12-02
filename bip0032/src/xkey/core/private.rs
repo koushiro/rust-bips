@@ -1,6 +1,6 @@
 #[cfg(not(feature = "std"))]
 use alloc::format;
-use core::str::FromStr;
+use core::{fmt, str::FromStr};
 
 use hmac::Mac;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
@@ -26,6 +26,24 @@ impl<C: Curve> Clone for ExtendedPrivateKey<C> {
         Self { meta: self.meta.clone(), private_key: self.private_key.clone() }
     }
 }
+
+impl<C: Curve> fmt::Debug for ExtendedPrivateKey<C> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ExtendedPrivateKey")
+            .field("depth", &self.meta.depth)
+            .field("parent_fingerprint", &self.meta.parent_fingerprint)
+            .field("child_number", &self.meta.child_number)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<C: Curve> Drop for ExtendedPrivateKey<C> {
+    fn drop(&mut self) {
+        CurvePrivateKey::zeroize(&mut self.private_key);
+    }
+}
+
+impl<C: Curve> ZeroizeOnDrop for ExtendedPrivateKey<C> {}
 
 impl<C: Curve> ExtendedPrivateKey<C> {
     /// Generates a master extended private key from a seed.
@@ -157,14 +175,6 @@ impl<C: Bip32Curve> ExtendedPrivateKey<C> {
         key._derive_child(*last, true)
     }
 }
-
-impl<C: Curve> Drop for ExtendedPrivateKey<C> {
-    fn drop(&mut self) {
-        CurvePrivateKey::zeroize(&mut self.private_key);
-    }
-}
-
-impl<C: Curve> ZeroizeOnDrop for ExtendedPrivateKey<C> {}
 
 // BIP32 encoding
 impl<C: Bip32Curve> ExtendedPrivateKey<C> {

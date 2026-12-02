@@ -17,7 +17,7 @@ pub use child::{ChildNumber, HardenedChildNumber};
 /// This type supports parsing paths with or without a leading `m/` prefix.
 /// The root path can be written as `m` or `M`. Hardened components accept
 /// the `'`, `h`, or `H` suffix and display as `'`.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct DerivationPath {
     children: Vec<ChildNumber>,
 }
@@ -132,7 +132,7 @@ impl From<HardenedDerivationPath> for DerivationPath {
 }
 
 /// A derivation path containing only hardened components.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct HardenedDerivationPath {
     children: Vec<HardenedChildNumber>,
 }

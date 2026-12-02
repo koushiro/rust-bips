@@ -3,7 +3,7 @@ use core::{fmt, str::FromStr};
 use crate::{Error, ErrorKind, Result};
 
 /// A BIP32 child number with optional hardened flag.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct ChildNumber(u32);
 
 impl ChildNumber {
@@ -75,7 +75,7 @@ impl From<HardenedChildNumber> for ChildNumber {
 }
 
 /// A hardened-only child number.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct HardenedChildNumber(ChildNumber);
 
 impl HardenedChildNumber {
@@ -103,6 +103,21 @@ impl HardenedChildNumber {
 impl fmt::Display for HardenedChildNumber {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl From<HardenedChildNumber> for u32 {
+    fn from(value: HardenedChildNumber) -> Self {
+        u32::from(value.0)
+    }
+}
+
+impl FromStr for HardenedChildNumber {
+    type Err = Error;
+
+    fn from_str(component: &str) -> Result<Self> {
+        let child = component.parse::<ChildNumber>()?;
+        Self::try_from(child)
     }
 }
 
@@ -174,6 +189,17 @@ mod tests {
         let restored = ChildNumber::from_bytes(bytes);
         assert_eq!(restored, child);
         assert!(restored.is_hardened());
+    }
+
+    #[test]
+    fn parse_hardened_child_number() {
+        let child = "7'".parse::<HardenedChildNumber>().unwrap();
+        assert_eq!(child.index(), 7);
+        assert_eq!(u32::from(child), 0x8000_0007);
+
+        let err = "7".parse::<HardenedChildNumber>().unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::InvalidPath);
+        assert_eq!(err.message(), "expected hardened child number");
     }
 
     #[test]
