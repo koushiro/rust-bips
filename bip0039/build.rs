@@ -6,7 +6,6 @@
 //! Each generated file defines:
 //! - `pub static WORDS: [&'static str; 2048]` (BIP-0039 order)
 //! - `pub static INDEX: phf::Map<&'static str, u16>` (word -> index)
-//! - `pub static WORDLIST: crate::language::wordlist::Wordlist` (stores a reference to `INDEX`)
 
 use std::{
     collections::HashSet,
@@ -106,17 +105,7 @@ fn generate_one(out_dir: &Path, lang: &str, input_path: &Path) -> Result<()> {
     for (i, w) in words.iter().enumerate() {
         writeln!(f, "    {:?} => {i}u16,", w).context("failed writing an INDEX entry")?;
     }
-    writeln!(f, "}};\n").context("failed writing INDEX footer")?;
-
-    // WORDLIST
-    writeln!(
-        f,
-        "pub static WORDLIST: crate::language::Wordlist = crate::language::Wordlist {{\n\
-         \twords: &WORDS,\n\
-         \tindex: &INDEX,\n\
-         }};"
-    )
-    .context("failed writing WORDLIST")?;
+    writeln!(f, "}};").context("failed writing INDEX footer")?;
 
     Ok(())
 }
