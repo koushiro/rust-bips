@@ -12,6 +12,7 @@ use core::{
     any::{self, TypeId},
     fmt,
     hash::{Hash, Hasher},
+    marker::PhantomData,
     ptr,
 };
 
@@ -64,7 +65,7 @@ struct LanguageVTable {
 /// `AnyLanguage` is a lightweight, pointer-sized `Copy` handle backed by a static vtable that
 /// allows selecting a language at runtime without changing the existing `Language` trait or the
 /// generic `Mnemonic` API.
-#[derive(Copy, Clone)]
+#[derive(Clone, Copy)]
 pub struct AnyLanguage {
     vtable: &'static LanguageVTable,
 }
@@ -147,6 +148,45 @@ impl AnyLanguage {
     #[inline]
     pub fn index_of(self, word: &str) -> Option<usize> {
         (self.vtable.index_of)(word)
+    }
+}
+
+/// Crate-internal lookup abstraction that preserves static dispatch for [`Language`] types
+/// while also supporting runtime-selected [`AnyLanguage`].
+pub(crate) trait WordLookup: Copy {
+    fn word_of(self, index: usize) -> &'static str;
+}
+
+/// Zero-sized [`WordLookup`] adapter for compile-time [`Language`] types.
+pub(crate) struct StaticLanguage<L>(PhantomData<L>);
+
+impl<L> Copy for StaticLanguage<L> {}
+
+impl<L> Clone for StaticLanguage<L> {
+    #[inline]
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<L> StaticLanguage<L> {
+    #[inline]
+    pub(crate) const fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<L: Language> WordLookup for StaticLanguage<L> {
+    #[inline]
+    fn word_of(self, index: usize) -> &'static str {
+        L::word_of(index)
+    }
+}
+
+impl WordLookup for AnyLanguage {
+    #[inline]
+    fn word_of(self, index: usize) -> &'static str {
+        AnyLanguage::word_of(self, index)
     }
 }
 

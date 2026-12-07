@@ -18,17 +18,18 @@ use zeroize::Zeroizing;
 
 use self::{
     bit_accumulator::BitAccumulator,
-    entropy::{encode_entropy, encode_entropy_with},
+    entropy::{Entropy, encode_entropy},
     phrase::{DecodeMode, decode_phrase},
     seed::to_seed,
 };
 use crate::{
     error::Error,
-    language::{AnyLanguage, English, Language},
+    language::{AnyLanguage, English, Language, StaticLanguage},
 };
 
 const BITS_PER_WORD: usize = 11;
 const BITS_PER_BYTE: usize = 8;
+const MAX_WORD_COUNT: usize = 24;
 
 /// Determines the words count that will be present in a [`Mnemonic`](crate::Mnemonic) phrase.
 #[derive(Copy, Clone, Debug, Default, Ord, PartialOrd, Eq, PartialEq, Hash)]
@@ -91,15 +92,15 @@ impl Count {
         })
     }
 
-    /// Creates a [`Count`] for a mnemonic phrase with the given entropy bits size.
-    const fn from_key_size(size: usize) -> Result<Self, Error> {
-        Ok(match size {
-            128 => Self::Words12,
-            160 => Self::Words15,
-            192 => Self::Words18,
-            224 => Self::Words21,
-            256 => Self::Words24,
-            others => return Err(Error::BadEntropyBitCount(others)),
+    /// Creates a [`Count`] for a mnemonic phrase with the given entropy byte length.
+    const fn from_entropy_byte_len(len: usize) -> Result<Self, Error> {
+        Ok(match len {
+            16 => Self::Words12,
+            20 => Self::Words15,
+            24 => Self::Words18,
+            28 => Self::Words21,
+            32 => Self::Words24,
+            others => return Err(Error::BadEntropyBitCount(others.saturating_mul(BITS_PER_BYTE))),
         })
     }
 
@@ -133,6 +134,17 @@ impl Count {
             Self::Words18 => 192,
             Self::Words21 => 224,
             Self::Words24 => 256,
+        }
+    }
+
+    /// Returns the size of entropy in bytes.
+    const fn entropy_byte_length(&self) -> usize {
+        match self {
+            Self::Words12 => 16,
+            Self::Words15 => 20,
+            Self::Words18 => 24,
+            Self::Words21 => 28,
+            Self::Words24 => 32,
         }
     }
 
@@ -181,7 +193,7 @@ impl Count {
 pub struct Mnemonic<L = English> {
     lang: PhantomData<L>,
     phrase: Zeroizing<String>,
-    entropy: Zeroizing<Vec<u8>>,
+    entropy: Entropy,
 }
 
 impl<L: Language> fmt::Debug for Mnemonic<L> {
@@ -234,37 +246,10 @@ let phrase = mnemonic.phrase();
     )]
     #[cfg(feature = "rand")]
     pub fn generate(word_count: Count) -> Self {
-        use rand::Rng;
-        let mut rng = rand::rng();
+        let entropy = Entropy::generate(word_count);
+        let phrase = encode_entropy(StaticLanguage::<L>::new(), &entropy);
 
-        match word_count {
-            Count::Words12 => {
-                let mut entropy = [0u8; 16];
-                rng.fill_bytes(&mut entropy);
-                Self::from_entropy(entropy)
-            },
-            Count::Words15 => {
-                let mut entropy = [0u8; 20];
-                rng.fill_bytes(&mut entropy);
-                Self::from_entropy(entropy)
-            },
-            Count::Words18 => {
-                let mut entropy = [0u8; 24];
-                rng.fill_bytes(&mut entropy);
-                Self::from_entropy(entropy)
-            },
-            Count::Words21 => {
-                let mut entropy = [0u8; 28];
-                rng.fill_bytes(&mut entropy);
-                Self::from_entropy(entropy)
-            },
-            Count::Words24 => {
-                let mut entropy = [0u8; 32];
-                rng.fill_bytes(&mut entropy);
-                Self::from_entropy(entropy)
-            },
-        }
-        .expect("valid entropy length won't fail to generate the mnemonic")
+        Self { lang: PhantomData::<L>, phrase: Zeroizing::new(phrase), entropy }
     }
 
     /// Creates a new [`Mnemonic`] from the given entropy.
@@ -279,14 +264,11 @@ let phrase = mnemonic.phrase();
     /// assert_eq!(mnemonic.phrase(), "bottom drive obey lake curtain smoke basket hold race lonely fit walk");
     /// ```
     pub fn from_entropy<E: Into<Vec<u8>>>(entropy: E) -> Result<Self, Error> {
-        let entropy = entropy.into();
-        let phrase = encode_entropy::<L>(&entropy)?;
+        let raw = Zeroizing::new(entropy.into());
+        let entropy = Entropy::from_slice(&raw)?;
+        let phrase = encode_entropy(StaticLanguage::<L>::new(), &entropy);
 
-        Ok(Self {
-            lang: PhantomData::<L>,
-            phrase: Zeroizing::new(phrase),
-            entropy: Zeroizing::new(entropy),
-        })
+        Ok(Self { lang: PhantomData::<L>, phrase: Zeroizing::new(phrase), entropy })
     }
 
     /// Creates a [`Mnemonic`] from an existing mnemonic phrase.
@@ -338,16 +320,14 @@ let phrase = mnemonic.phrase();
         let phrase = phrase.into();
 
         let decoded = decode_phrase::<L>(&phrase, DecodeMode::BuildNormalizedPhrase)?;
-        let entropy = decoded.entropy;
+        let raw_entropy = Zeroizing::new(decoded.entropy);
+        let entropy = Entropy::from_slice(&raw_entropy)
+            .expect("decoded entropy always has a valid BIP-0039 length");
         let normalized_phrase = decoded
             .normalized_phrase
             .expect("BuildNormalizedPhrase always constructs a normalized phrase");
 
-        Ok(Mnemonic {
-            lang: PhantomData::<L>,
-            phrase: Zeroizing::new(normalized_phrase),
-            entropy: Zeroizing::new(entropy),
-        })
+        Ok(Mnemonic { lang: PhantomData::<L>, phrase: Zeroizing::new(normalized_phrase), entropy })
     }
 
     /// Validates the word count and checksum of a mnemonic phrase.
@@ -426,14 +406,13 @@ assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()))
 
     /// Returns the original entropy of the mnemonic phrase.
     pub fn entropy(&self) -> &[u8] {
-        &self.entropy
+        self.entropy.as_slice()
     }
 
     /// Consumes the `Mnemonic` and return the entropy as a `Vec<u8>`.
-    pub fn into_entropy(mut self) -> Vec<u8> {
-        // Create an empty bytes and swap values with the mnemonic's entropy.
-        // This allows `Mnemonic` to implement `Drop`, while still returning the entropy.
-        mem::take(&mut self.entropy)
+    pub fn into_entropy(self) -> Vec<u8> {
+        // Copy entropy bytes out; `self` drops immediately and zeroizes both phrase and entropy.
+        self.entropy.to_vec()
     }
 }
 
@@ -446,7 +425,7 @@ assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()))
 pub struct AnyMnemonic {
     language: AnyLanguage,
     phrase: Zeroizing<String>,
-    entropy: Zeroizing<Vec<u8>>,
+    entropy: Entropy,
 }
 
 impl fmt::Debug for AnyMnemonic {
@@ -483,37 +462,10 @@ impl AnyMnemonic {
     #[cfg(feature = "rand")]
     pub fn generate(language: impl Into<AnyLanguage>, word_count: Count) -> Self {
         let language: AnyLanguage = language.into();
-        use rand::Rng;
-        let mut rng = rand::rng();
+        let entropy = Entropy::generate(word_count);
+        let phrase = encode_entropy(language, &entropy);
 
-        match word_count {
-            Count::Words12 => {
-                let mut entropy = [0u8; 16];
-                rng.fill_bytes(&mut entropy);
-                Self::from_entropy(language, entropy)
-            },
-            Count::Words15 => {
-                let mut entropy = [0u8; 20];
-                rng.fill_bytes(&mut entropy);
-                Self::from_entropy(language, entropy)
-            },
-            Count::Words18 => {
-                let mut entropy = [0u8; 24];
-                rng.fill_bytes(&mut entropy);
-                Self::from_entropy(language, entropy)
-            },
-            Count::Words21 => {
-                let mut entropy = [0u8; 28];
-                rng.fill_bytes(&mut entropy);
-                Self::from_entropy(language, entropy)
-            },
-            Count::Words24 => {
-                let mut entropy = [0u8; 32];
-                rng.fill_bytes(&mut entropy);
-                Self::from_entropy(language, entropy)
-            },
-        }
-        .expect("valid entropy length won't fail to generate the mnemonic")
+        Self { language, phrase: Zeroizing::new(phrase), entropy }
     }
 
     /// Creates a new [`AnyMnemonic`] from the given entropy using `language`.
@@ -532,10 +484,11 @@ impl AnyMnemonic {
         entropy: E,
     ) -> Result<Self, Error> {
         let language: AnyLanguage = language.into();
-        let entropy = entropy.into();
-        let phrase = encode_entropy_with(language, &entropy)?;
+        let raw = Zeroizing::new(entropy.into());
+        let entropy = Entropy::from_slice(&raw)?;
+        let phrase = encode_entropy(language, &entropy);
 
-        Ok(Self { language, phrase: Zeroizing::new(phrase), entropy: Zeroizing::new(entropy) })
+        Ok(Self { language, phrase: Zeroizing::new(phrase), entropy })
     }
 
     /// Creates an [`AnyMnemonic`] from an existing mnemonic phrase using `language`.
@@ -592,16 +545,14 @@ impl AnyMnemonic {
 
         let decoded =
             phrase::decode_phrase_with(language, &phrase, DecodeMode::BuildNormalizedPhrase)?;
-        let entropy = decoded.entropy;
+        let raw_entropy = Zeroizing::new(decoded.entropy);
+        let entropy = Entropy::from_slice(&raw_entropy)
+            .expect("decoded entropy always has a valid BIP-0039 length");
         let normalized_phrase = decoded
             .normalized_phrase
             .expect("BuildNormalizedPhrase always constructs a normalized phrase");
 
-        Ok(Self {
-            language,
-            phrase: Zeroizing::new(normalized_phrase),
-            entropy: Zeroizing::new(entropy),
-        })
+        Ok(Self { language, phrase: Zeroizing::new(normalized_phrase), entropy })
     }
 
     /// Validates the word count and checksum of a mnemonic phrase using `language`.
@@ -701,25 +652,21 @@ assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()))
 
     /// Returns the original entropy of the mnemonic phrase.
     pub fn entropy(&self) -> &[u8] {
-        &self.entropy
+        self.entropy.as_slice()
     }
 
     /// Consumes the `AnyMnemonic` and return the entropy as a `Vec<u8>`.
-    pub fn into_entropy(mut self) -> Vec<u8> {
-        // Create an empty bytes and swap values with the mnemonic's entropy.
-        // This allows `Mnemonic` to implement `Drop`, while still returning the entropy.
-        mem::take(&mut self.entropy)
+    pub fn into_entropy(self) -> Vec<u8> {
+        // Copy entropy bytes out; `self` drops immediately and zeroizes both phrase and entropy.
+        self.entropy.to_vec()
     }
 }
 
 impl<L: Language> From<Mnemonic<L>> for AnyMnemonic {
     fn from(mut value: Mnemonic<L>) -> Self {
         let language = AnyLanguage::of::<L>();
-        Self {
-            language,
-            phrase: Zeroizing::new(mem::take(&mut value.phrase)),
-            entropy: Zeroizing::new(mem::take(&mut value.entropy)),
-        }
+        let entropy = value.entropy.clone();
+        Self { language, phrase: Zeroizing::new(mem::take(&mut value.phrase)), entropy }
     }
 }
 
@@ -784,10 +731,10 @@ mod tests {
         let m = <Mnemonic>::from_entropy([1u8; 16]).unwrap();
 
         fn assert_phrase(_: &Zeroizing<String>) {}
-        fn assert_entropy(_: &Zeroizing<Vec<u8>>) {}
+        fn assert_entropy(_: &Zeroizing<[u8; entropy::MAX_ENTROPY_BYTES]>) {}
 
         assert_phrase(&m.phrase);
-        assert_entropy(&m.entropy);
+        assert_entropy(m.entropy.bytes());
         drop(m);
 
         #[derive(Clone, Debug, PartialEq)]
