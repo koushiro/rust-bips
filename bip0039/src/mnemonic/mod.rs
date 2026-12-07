@@ -320,7 +320,8 @@ let phrase = mnemonic.phrase();
         let phrase = phrase.into();
 
         let decoded = decode_phrase::<L>(&phrase, DecodeMode::BuildNormalizedPhrase)?;
-        let entropy = Entropy::from_slice(&decoded.entropy)
+        let raw_entropy = Zeroizing::new(decoded.entropy);
+        let entropy = Entropy::from_slice(&raw_entropy)
             .expect("decoded entropy always has a valid BIP-0039 length");
         let normalized_phrase = decoded
             .normalized_phrase
@@ -544,7 +545,8 @@ impl AnyMnemonic {
 
         let decoded =
             phrase::decode_phrase_with(language, &phrase, DecodeMode::BuildNormalizedPhrase)?;
-        let entropy = Entropy::from_slice(&decoded.entropy)
+        let raw_entropy = Zeroizing::new(decoded.entropy);
+        let entropy = Entropy::from_slice(&raw_entropy)
             .expect("decoded entropy always has a valid BIP-0039 length");
         let normalized_phrase = decoded
             .normalized_phrase
