@@ -2,7 +2,7 @@ use std::fmt;
 
 use anyhow::{Result, anyhow, ensure};
 use bip0032::ChildNumber;
-use bip0039::{AnyMnemonic, BuiltInLanguage, Count};
+use bip0039::{AnyMnemonic, BuiltInLanguage, WordCount};
 use clap::{Args, ValueEnum, error::ErrorKind};
 use serde::Serialize;
 
@@ -88,7 +88,7 @@ impl Inspect {
 
 fn inspect_mnemonic(value: &str, language: Option<Language>) -> Result<MnemonicInfo> {
     let words = value.split_whitespace().count();
-    Count::try_from(words)
+    WordCount::try_from(words)
         .map_err(|_| anyhow!("mnemonic must contain 12, 15, 18, 21, or 24 words"))?;
 
     let languages = if let Some(language) = language {

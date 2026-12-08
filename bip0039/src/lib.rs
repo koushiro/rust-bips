@@ -15,5 +15,5 @@ mod mnemonic;
 pub use self::{
     error::Error,
     language::*,
-    mnemonic::{AnyMnemonic, Count, Mnemonic},
+    mnemonic::{AnyMnemonic, Mnemonic, WordCount},
 };

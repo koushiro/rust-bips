@@ -1,7 +1,7 @@
 use std::{fmt, path::PathBuf};
 
 use anyhow::{Result, ensure};
-use bip0039::{AnyMnemonic, BuiltInLanguage, Count};
+use bip0039::{AnyMnemonic, BuiltInLanguage, WordCount};
 use clap::Args;
 use serde::Serialize;
 use zeroize::Zeroizing;
@@ -15,7 +15,7 @@ use crate::args::{
 pub struct Generate {
     /// Number of mnemonic words: 12, 15, 18, 21, or 24.
     #[arg(short = 'w', long, default_value = "12", value_parser = parse_words)]
-    pub words: Count,
+    pub words: WordCount,
 
     /// Mnemonic wordlist language.
     #[arg(short = 'l', long, value_enum, default_value_t = Language::English)]
@@ -55,11 +55,11 @@ impl Passphrase {
     }
 }
 
-fn parse_words(value: &str) -> std::result::Result<Count, String> {
+fn parse_words(value: &str) -> std::result::Result<WordCount, String> {
     value
         .parse::<usize>()
         .ok()
-        .and_then(|count| Count::try_from(count).ok())
+        .and_then(|count| WordCount::try_from(count).ok())
         .ok_or_else(|| "word count must be 12, 15, 18, 21, or 24".to_owned())
 }
 
@@ -97,7 +97,7 @@ impl Generate {
             seed: &seed_hex,
             passphrase: &passphrase,
             language: self.lang,
-            words: self.words.word_count(),
+            words: self.words.as_usize(),
         })
     }
 }

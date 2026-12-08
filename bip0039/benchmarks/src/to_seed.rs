@@ -73,15 +73,15 @@ fn bench_to_seed(c: &mut Criterion) {
         });
 
         group.bench_function(format!("bip0039 ({} words)", words), |b| {
-            use bip0039::{Count, Mnemonic};
+            use bip0039::{Mnemonic, WordCount};
 
             b.iter_batched(
                 || {
                     let count = match words {
-                        12 => Count::Words12,
-                        15 => Count::Words15,
-                        18 => Count::Words18,
-                        24 => Count::Words24,
+                        12 => WordCount::Words12,
+                        15 => WordCount::Words15,
+                        18 => WordCount::Words18,
+                        24 => WordCount::Words24,
                         _ => unreachable!("unsupported word count"),
                     };
                     <Mnemonic>::generate(count)

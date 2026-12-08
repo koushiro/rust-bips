@@ -15,22 +15,24 @@ use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfkd_quick};
 use zeroize::Zeroizing;
 
 use super::{
-    BITS_PER_BYTE, BITS_PER_WORD, BitAccumulator, Count, MAX_WORD_COUNT, Words,
+    BITS_PER_BYTE, BITS_PER_WORD, BitAccumulator, MAX_WORD_COUNT, WordCount, Words,
     entropy::{Entropy, MAX_ENTROPY_BYTES},
 };
 use crate::{error::Error, language::WordLookup};
 
+/// Zeroizing owned representation of a BIP-0039 mnemonic phrase.
+pub type Phrase = Zeroizing<String>;
+
 /// Normalizes `phrase` to UTF-8 NFKD only when needed.
 ///
 /// Returns `None` without allocating if `phrase` is pure ASCII or already passes `is_nfkd_quick`.
-/// Otherwise returns an NFKD-normalized `Zeroizing<String>` so the temporary buffer is wiped on
-/// drop.
+/// Otherwise returns an NFKD-normalized [`Phrase`] so the temporary buffer is wiped on drop.
 #[inline]
-pub fn normalize_utf8(phrase: &str) -> Option<Zeroizing<String>> {
+pub fn normalize_utf8(phrase: &str) -> Option<Phrase> {
     if phrase.is_ascii() || is_nfkd_quick(phrase.chars()) == IsNormalized::Yes {
         None
     } else {
-        Some(Zeroizing::new(phrase.nfkd().collect()))
+        Some(Phrase::new(phrase.nfkd().collect()))
     }
 }
 
@@ -46,7 +48,7 @@ pub enum DecodeMode {
 /// Internal decoded result used by `Mnemonic` and `AnyMnemonic`.
 pub struct DecodedPhrase {
     pub(crate) entropy: Entropy,
-    pub(crate) normalized_phrase: Option<Zeroizing<String>>,
+    pub(crate) normalized_phrase: Option<Phrase>,
 }
 
 /// Decode a phrase into entropy and (optionally) a normalized phrase using any [`WordLookup`].
@@ -59,8 +61,8 @@ pub fn decode_phrase(
     mode: DecodeMode,
 ) -> Result<DecodedPhrase, Error> {
     let (words, count) = split_words(phrase)?;
-    let entropy_byte_length = count.entropy_byte_length();
-    let checksum_bit_length = count.checksum_bit_length();
+    let entropy_bytes_len = count.entropy_bytes();
+    let checksum_bits = count.checksum_bits();
 
     let mut entropy_bytes = Zeroizing::new([0u8; MAX_ENTROPY_BYTES]);
     let mut entropy_out = 0usize;
@@ -75,21 +77,17 @@ pub fn decode_phrase(
         accumulator.push_bits(index, BITS_PER_WORD);
 
         // Drain full bytes into entropy until entropy is complete.
-        while entropy_out < entropy_byte_length && accumulator.can_take(BITS_PER_BYTE) {
+        while entropy_out < entropy_bytes_len && accumulator.can_take(BITS_PER_BYTE) {
             entropy_bytes[entropy_out] = accumulator.take_bits(BITS_PER_BYTE) as u8;
             entropy_out += 1;
         }
     }
 
-    debug_assert_eq!(entropy_out, entropy_byte_length, "decoded entropy length mismatch (bytes)");
-    debug_assert_eq!(
-        accumulator.bits(),
-        checksum_bit_length,
-        "decoded checksum length mismatch (bits)"
-    );
+    debug_assert_eq!(entropy_out, entropy_bytes_len, "decoded entropy length mismatch (bytes)");
+    debug_assert_eq!(accumulator.bits(), checksum_bits, "decoded checksum length mismatch (bits)");
 
     let entropy = Entropy::new(entropy_bytes, count);
-    let actual_checksum = accumulator.take_bits(checksum_bit_length) as u8;
+    let actual_checksum = accumulator.take_bits(checksum_bits) as u8;
 
     // Verify checksum before allocating any normalized output string.
     if actual_checksum != entropy.checksum() {
@@ -105,8 +103,8 @@ pub fn decode_phrase(
 }
 
 /// Single pass over whitespace-delimited words: collects up to 24 slices on the stack and
-/// continues counting if there are more so `BadWordCount` reports the exact word count.
-fn split_words(phrase: &str) -> Result<(Words<'_>, Count), Error> {
+/// continues counting if there are more so `InvalidWordCount` reports the exact word count.
+fn split_words(phrase: &str) -> Result<(Words<'_>, WordCount), Error> {
     let mut words = Words::new();
     let mut word_count = 0usize;
 
@@ -117,7 +115,7 @@ fn split_words(phrase: &str) -> Result<(Words<'_>, Count), Error> {
         word_count += 1;
     }
 
-    let count = Count::from_word_count(word_count)?;
+    let count = WordCount::from_usize(word_count)?;
     Ok((words, count))
 }
 
@@ -176,12 +174,12 @@ mod tests {
     fn test_word_count_error_priority_and_invalid_inputs() {
         let lang = StaticLanguage::<English>::new();
 
-        // 25+ words (exceeding MAX_WORD_COUNT) with unknown words must report exact BadWordCount.
+        // 25+ words (exceeding MAX_WORD_COUNT) with unknown words must report exact InvalidWordCount.
         for (words, expected) in [
-            (vec![], Error::BadWordCount(0)),
-            (vec!["notaword"; 11], Error::BadWordCount(11)),
-            (vec!["notaword"; 25], Error::BadWordCount(25)),
-            (vec!["abandon"; 30], Error::BadWordCount(30)),
+            (vec![], Error::InvalidWordCount(0)),
+            (vec!["notaword"; 11], Error::InvalidWordCount(11)),
+            (vec!["notaword"; 25], Error::InvalidWordCount(25)),
+            (vec!["abandon"; 30], Error::InvalidWordCount(30)),
         ] {
             let phrase = words.join(" ");
             assert_eq!(
