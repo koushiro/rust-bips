@@ -208,6 +208,7 @@ let phrase = mnemonic.phrase();
 "##
     )]
     #[cfg(feature = "rand")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "rand")))]
     pub fn generate(word_count: WordCount) -> Self {
         let lang = StaticLanguage::<L>::new();
         Self { lang, inner: MnemonicInner::generate(lang, word_count) }
@@ -408,6 +409,7 @@ impl AnyMnemonic {
     /// let phrase = mnemonic.phrase();
     /// ```
     #[cfg(feature = "rand")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "rand")))]
     pub fn generate(language: impl Into<AnyLanguage>, word_count: WordCount) -> Self {
         let lang = language.into();
         Self { lang, inner: MnemonicInner::generate(lang, word_count) }
