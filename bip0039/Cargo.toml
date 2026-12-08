@@ -61,11 +61,11 @@ portuguese = []
 spanish = []
 
 [dependencies]
-hmac = { version = "0.13", default-features = false }
+hmac = { version = "0.13", default-features = false, features = ["zeroize"] }
 pbkdf2 = { version = "0.13", default-features = false }
 phf = { version = "0.14", default-features = false, features = ["macros"] }
 rand = { version = "0.10", optional = true }
-sha2 = { version = "0.11", default-features = false }
+sha2 = { version = "0.11", default-features = false, features = ["zeroize"] }
 unicode-normalization = { version = "0.1", default-features = false }
 zeroize = { version = "1.8", default-features = false, features = ["alloc"] }
 

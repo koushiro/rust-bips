@@ -8,17 +8,29 @@
 //!   accumulating).
 //! - When draining, we always take the highest available bits first to preserve MSB-first order.
 
+use zeroize::{Zeroize, ZeroizeOnDrop};
+
 /// A tiny MSB-first bit accumulator for streaming fixed-width values.
 ///
 /// BIP-0039 streams:
 /// - entropy bits (bytes, MSB-first)
 /// - checksum bits (MSB-first)
 /// - word indices (11-bit, MSB-first)
-#[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct BitAccumulator {
     acc: u64,
     bits: usize,
 }
+
+impl Drop for BitAccumulator {
+    #[inline]
+    fn drop(&mut self) {
+        self.acc.zeroize();
+        self.bits.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for BitAccumulator {}
 
 impl BitAccumulator {
     /// Create a new empty accumulator.

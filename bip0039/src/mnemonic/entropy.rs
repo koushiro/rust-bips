@@ -16,7 +16,7 @@
 use alloc::vec::Vec;
 
 use sha2::{Digest, Sha256};
-use zeroize::Zeroizing;
+use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 use super::{BITS_PER_BYTE, BITS_PER_WORD, BitAccumulator, Phrase, WordCount, Words};
 use crate::{error::Error, language::WordLookup};
@@ -42,6 +42,8 @@ impl PartialEq for Entropy {
 }
 
 impl Eq for Entropy {}
+
+impl ZeroizeOnDrop for Entropy {}
 
 impl Entropy {
     /// Creates an [`Entropy`] from a pre-filled zeroizing buffer and known [`WordCount`].
@@ -91,6 +93,12 @@ impl Entropy {
     /// Computes the BIP-0039 checksum (the first `ENT/32` bits of `SHA256(entropy)`).
     #[inline]
     pub fn checksum(&self) -> u8 {
+        {
+            // Ensure `sha2/zeroize` is enabled so SHA-256 clears its internal state on drop.
+            const fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+            assert_zeroize_on_drop::<sha2::block_api::Sha256VarCore>();
+        }
+
         let checksum_byte = Sha256::digest(self.as_slice())[0];
         checksum_byte >> (BITS_PER_BYTE - self.count.checksum_bits())
     }
