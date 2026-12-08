@@ -95,7 +95,7 @@ fn bench_from_phrase(c: &mut Criterion) {
                     m.phrase().to_owned()
                 },
                 |phrase| {
-                    let _mnemonic = black_box(<Mnemonic>::from_phrase(phrase).unwrap());
+                    let _mnemonic = black_box(<Mnemonic>::from_phrase(&phrase).unwrap());
                 },
                 BatchSize::SmallInput,
             );

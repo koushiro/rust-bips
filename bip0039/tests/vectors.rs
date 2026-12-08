@@ -42,7 +42,7 @@ fn test_mnemonic<L: Language>(
     expected_seed_hex: &str,
 ) {
     let entropy = const_hex::decode(entropy_hex).unwrap();
-    let mnemonic = <Mnemonic<L>>::from_entropy(entropy).unwrap();
+    let mnemonic = <Mnemonic<L>>::from_entropy(&entropy).unwrap();
     assert_eq!(mnemonic.phrase(), expected_phrase.nfkd().to_string());
     assert!(<Mnemonic<L>>::from_phrase(expected_phrase).is_ok());
 

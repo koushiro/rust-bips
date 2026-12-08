@@ -159,6 +159,7 @@ pub(crate) trait WordLookup: Copy {
 }
 
 /// Zero-sized [`WordLookup`] adapter for compile-time [`Language`] types.
+#[derive(PartialEq, Eq)]
 pub(crate) struct StaticLanguage<L>(PhantomData<L>);
 
 impl<L> Copy for StaticLanguage<L> {}
