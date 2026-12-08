@@ -10,22 +10,22 @@
 use std::{
     collections::HashSet,
     env,
+    error::Error,
     ffi::OsStr,
     fs::File,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, BufWriter, Write},
     path::{Path, PathBuf},
 };
 
-use anyhow::{Context, Result, bail, ensure};
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 fn main() -> Result<()> {
     // Re-run if any wordlist changes or if the words directory changes.
     println!("cargo:rerun-if-changed=words");
 
-    let out_dir = PathBuf::from(env::var("OUT_DIR").context("OUT_DIR must be set by Cargo")?);
-
+    let out_dir = PathBuf::from(env::var("OUT_DIR").map_err(|e| format!("OUT_DIR not set: {e}"))?);
     let manifest_dir = PathBuf::from(
-        env::var("CARGO_MANIFEST_DIR").context("CARGO_MANIFEST_DIR must be set by Cargo")?,
+        env::var("CARGO_MANIFEST_DIR").map_err(|e| format!("CARGO_MANIFEST_DIR not set: {e}"))?,
     );
     let words_dir = manifest_dir.join("words");
 
@@ -57,8 +57,8 @@ fn main() -> Result<()> {
 
         let path = words_dir.join(filename);
         println!("cargo:rerun-if-changed={}", path.display());
-        generate_one(&out_dir, lang, &path).with_context(|| {
-            format!("failed generating wordlist for '{lang}' from {}", path.display())
+        generate_one(&out_dir, lang, &path).map_err(|e| {
+            format!("failed generating wordlist for '{lang}' from {}: {e}", path.display())
         })?;
     }
 
@@ -67,20 +67,23 @@ fn main() -> Result<()> {
 
 fn generate_one(out_dir: &Path, lang: &str, input_path: &Path) -> Result<()> {
     let words = read_wordlist(input_path)
-        .with_context(|| format!("failed reading wordlist {}", input_path.display()))?;
+        .map_err(|e| format!("failed reading wordlist {}: {e}", input_path.display()))?;
 
-    ensure!(
-        words.len() == 2048,
-        "word list '{}' must contain exactly 2048 lines, got {}",
-        input_path.display(),
-        words.len()
-    );
+    if words.len() != 2048 {
+        return Err(format!(
+            "word list '{}' must contain exactly 2048 lines, got {}",
+            input_path.display(),
+            words.len()
+        )
+        .into());
+    }
 
     let out_name = format!("bip0039_wordlist_{lang}.rs");
     let out_path = out_dir.join(&out_name);
 
-    let mut f = File::create(&out_path)
-        .with_context(|| format!("failed to create {}", out_path.display()))?;
+    let file = File::create(&out_path)
+        .map_err(|e| format!("failed to create {}: {e}", out_path.display()))?;
+    let mut f = BufWriter::new(file);
 
     // Keep generated files stable and readable.
     writeln!(
@@ -89,29 +92,28 @@ fn generate_one(out_dir: &Path, lang: &str, input_path: &Path) -> Result<()> {
          // Source: {}\n\
          ",
         input_path.file_name().and_then(OsStr::to_str).unwrap_or("<unknown>")
-    )
-    .context("failed writing generated file header")?;
+    )?;
 
     // WORDS
-    writeln!(f, "pub static WORDS: [&str; 2048] = [").context("failed writing WORDS header")?;
+    writeln!(f, "pub static WORDS: [&str; 2048] = [")?;
     for w in &words {
-        writeln!(f, "    {:?},", w).context("failed writing a WORDS entry")?;
+        writeln!(f, "    {w:?},")?;
     }
-    writeln!(f, "];\n").context("failed writing WORDS footer")?;
+    writeln!(f, "];\n")?;
 
     // INDEX
-    writeln!(f, "pub static INDEX: ::phf::Map<&'static str, u16> = ::phf::phf_map! {{")
-        .context("failed writing INDEX header")?;
+    writeln!(f, "pub static INDEX: ::phf::Map<&'static str, u16> = ::phf::phf_map! {{")?;
     for (i, w) in words.iter().enumerate() {
-        writeln!(f, "    {:?} => {i}u16,", w).context("failed writing an INDEX entry")?;
+        writeln!(f, "    {w:?} => {i}u16,")?;
     }
-    writeln!(f, "}};").context("failed writing INDEX footer")?;
+    writeln!(f, "}};")?;
 
+    f.flush()?;
     Ok(())
 }
 
 fn read_wordlist(path: &Path) -> Result<Vec<String>> {
-    let file = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+    let file = File::open(path).map_err(|e| format!("failed to open {}: {e}", path.display()))?;
     let reader = BufReader::new(file);
 
     let mut words = Vec::with_capacity(2048);
@@ -119,21 +121,22 @@ fn read_wordlist(path: &Path) -> Result<Vec<String>> {
     for (line_no, line) in reader.lines().enumerate() {
         let line_no_1 = line_no + 1;
         let mut s = line
-            .with_context(|| format!("failed reading {} at line {}", path.display(), line_no_1))?;
+            .map_err(|e| format!("failed reading {} at line {}: {e}", path.display(), line_no_1))?;
 
         if s.ends_with('\r') {
             s.pop();
         }
 
         // Reject leading/trailing whitespace; BIP-0039 wordlists are line-oriented.
-        let trimmed = s.trim();
-        if trimmed != s {
-            bail!("invalid whitespace in {} at line {}", path.display(), line_no_1);
+        if s.trim() != s {
+            return Err(
+                format!("invalid whitespace in {} at line {}", path.display(), line_no_1).into()
+            );
         }
 
         // Reject empty lines.
         if s.is_empty() {
-            bail!("empty line in {} at line {}", path.display(), line_no_1);
+            return Err(format!("empty line in {} at line {}", path.display(), line_no_1).into());
         }
 
         words.push(s);
@@ -143,7 +146,13 @@ fn read_wordlist(path: &Path) -> Result<Vec<String>> {
     let mut set = HashSet::with_capacity(words.len());
     for (i, w) in words.iter().enumerate() {
         if !set.insert(w) {
-            bail!("duplicate word '{}' in {} (at input line {})", w, path.display(), i + 1);
+            return Err(format!(
+                "duplicate word '{}' in {} (at input line {})",
+                w,
+                path.display(),
+                i + 1
+            )
+            .into());
         }
     }
 
