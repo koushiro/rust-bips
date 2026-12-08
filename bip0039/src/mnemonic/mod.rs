@@ -7,7 +7,9 @@ mod words;
 
 #[cfg(not(feature = "std"))]
 use alloc::{string::String, vec::Vec};
-use core::{fmt, mem, str};
+use core::{any, fmt, mem, str};
+
+use zeroize::ZeroizeOnDrop;
 
 pub use self::word_count::WordCount;
 use self::{
@@ -32,6 +34,8 @@ struct MnemonicInner {
     phrase: Phrase,
     entropy: Entropy,
 }
+
+impl ZeroizeOnDrop for MnemonicInner {}
 
 impl MnemonicInner {
     #[cfg(feature = "rand")]
@@ -156,15 +160,14 @@ impl<L> PartialEq for Mnemonic<L> {
 
 impl<L> Eq for Mnemonic<L> {}
 
-impl<L: Language> fmt::Debug for Mnemonic<L> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.phrase())
-    }
-}
+impl<L> ZeroizeOnDrop for Mnemonic<L> {}
 
-impl<L: Language> fmt::Display for Mnemonic<L> {
+impl<L> fmt::Debug for Mnemonic<L> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.phrase())
+        f.debug_struct("Mnemonic")
+            .field("language", &any::type_name::<L>())
+            .field("word_count", &self.inner.entropy.count())
+            .finish_non_exhaustive()
     }
 }
 
@@ -336,7 +339,13 @@ assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()))
         self.inner.phrase()
     }
 
-    /// Consumes the `Mnemonic` and return the phrase as a `String`.
+    /// Consumes the [`Mnemonic`] and returns the phrase as a `String`.
+    ///
+    /// # Security
+    ///
+    /// The remaining internal entropy is zeroized on drop, but ownership of the returned `String`
+    /// is transferred to the caller without automatic zeroization. Wrap it in
+    /// [`zeroize::Zeroizing`] or wipe it explicitly when it is no longer needed.
     pub fn into_phrase(self) -> String {
         self.inner.into_phrase()
     }
@@ -346,7 +355,13 @@ assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()))
         self.inner.entropy()
     }
 
-    /// Consumes the `Mnemonic` and return the entropy as a `Vec<u8>`.
+    /// Consumes the [`Mnemonic`] and returns the entropy as a `Vec<u8>`.
+    ///
+    /// # Security
+    ///
+    /// Both the internal phrase and entropy buffers are zeroized on drop, but ownership of the
+    /// returned `Vec<u8>` is transferred to the caller without automatic zeroization. Wrap it in
+    /// [`zeroize::Zeroizing`] or wipe it explicitly when it is no longer needed.
     pub fn into_entropy(self) -> Vec<u8> {
         self.inner.into_entropy()
     }
@@ -362,15 +377,14 @@ pub struct AnyMnemonic {
     inner: MnemonicInner,
 }
 
+impl ZeroizeOnDrop for AnyMnemonic {}
+
 impl fmt::Debug for AnyMnemonic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.phrase())
-    }
-}
-
-impl fmt::Display for AnyMnemonic {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.phrase())
+        f.debug_struct("AnyMnemonic")
+            .field("language", &self.lang)
+            .field("word_count", &self.inner.entropy.count())
+            .finish_non_exhaustive()
     }
 }
 
@@ -541,7 +555,13 @@ assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()))
         self.inner.phrase()
     }
 
-    /// Consumes the `AnyMnemonic` and return the phrase as a `String`.
+    /// Consumes the [`AnyMnemonic`] and returns the phrase as a `String`.
+    ///
+    /// # Security
+    ///
+    /// The remaining internal entropy is zeroized on drop, but ownership of the returned `String`
+    /// is transferred to the caller without automatic zeroization. Wrap it in
+    /// [`zeroize::Zeroizing`] or wipe it explicitly when it is no longer needed.
     pub fn into_phrase(self) -> String {
         self.inner.into_phrase()
     }
@@ -551,7 +571,13 @@ assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()))
         self.inner.entropy()
     }
 
-    /// Consumes the `AnyMnemonic` and return the entropy as a `Vec<u8>`.
+    /// Consumes the [`AnyMnemonic`] and returns the entropy as a `Vec<u8>`.
+    ///
+    /// # Security
+    ///
+    /// Both the internal phrase and entropy buffers are zeroized on drop, but ownership of the
+    /// returned `Vec<u8>` is transferred to the caller without automatic zeroization. Wrap it in
+    /// [`zeroize::Zeroizing`] or wipe it explicitly when it is no longer needed.
     pub fn into_entropy(self) -> Vec<u8> {
         self.inner.into_entropy()
     }
@@ -606,13 +632,37 @@ mod tests {
     }
 
     #[test]
+    fn test_mnemonic_debug_is_redacted() {
+        let phrase = "bottom drive obey lake curtain smoke basket hold race lonely fit walk";
+        let mnemonic = <Mnemonic>::from_phrase(phrase).unwrap();
+        let any_mnemonic = AnyMnemonic::from(mnemonic.clone());
+
+        for formatted in [format!("{mnemonic:?}"), format!("{any_mnemonic:?}")] {
+            for word in phrase.split_whitespace() {
+                assert!(
+                    !formatted.contains(word),
+                    "mnemonic Debug output must not contain secret phrase words"
+                );
+            }
+            assert!(formatted.contains("Words12"));
+        }
+    }
+
+    #[test]
     fn test_mnemonic_zeroize_on_drop_mechanism() {
         // There is no sound, deterministic way to verify heap memory is wiped *after* drop
         // without instrumentation (e.g. allocator hooks). Reading freed memory is UB.
         //
         // Instead, we:
-        // 1) Assert `Mnemonic` stores secrets in `Zeroizing<...>` fields.
-        // 2) Assert `Zeroizing` actually calls `Zeroize` on drop, using a drop-checking type.
+        // 1) Assert public and internal secret types implement `ZeroizeOnDrop`.
+        // 2) Assert `Mnemonic` stores secrets in `Zeroizing<...>` fields.
+        // 3) Assert `Zeroizing` actually calls `Zeroize` on drop, using a drop-checking type.
+
+        const fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+        assert_zeroize_on_drop::<Mnemonic<English>>();
+        assert_zeroize_on_drop::<AnyMnemonic>();
+        assert_zeroize_on_drop::<Entropy>();
+        assert_zeroize_on_drop::<BitAccumulator>();
 
         let m = <Mnemonic>::from_entropy(&[1u8; 16]).unwrap();
 
