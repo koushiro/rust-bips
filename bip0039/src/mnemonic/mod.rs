@@ -2,150 +2,109 @@ mod accumulator;
 mod entropy;
 mod phrase;
 mod seed;
+mod word_count;
 mod words;
 
 #[cfg(not(feature = "std"))]
 use alloc::{string::String, vec::Vec};
 use core::{fmt, mem, str};
 
-use zeroize::Zeroizing;
-
+pub use self::word_count::WordCount;
 use self::{
     accumulator::BitAccumulator,
     entropy::{Entropy, encode_entropy},
-    phrase::{DecodeMode, decode_phrase, normalize_utf8},
+    phrase::{DecodeMode, Phrase, decode_phrase, normalize_utf8},
     seed::to_seed,
     words::Words,
 };
 use crate::{
     error::Error,
-    language::{AnyLanguage, English, Language, StaticLanguage},
+    language::{AnyLanguage, English, Language, StaticLanguage, WordLookup},
 };
 
 const BITS_PER_WORD: usize = 11;
 const BITS_PER_BYTE: usize = 8;
 const MAX_WORD_COUNT: usize = 24;
 
-/// Determines the words count that will be present in a [`Mnemonic`](crate::Mnemonic) phrase.
-#[derive(Copy, Clone, Debug, Default, Ord, PartialOrd, Eq, PartialEq, Hash)]
-pub enum Count {
-    /// 12 words, entropy length: 128 bits, the checksum length: 4 bits.
-    #[default]
-    Words12,
-    /// 15 words, entropy length: 160 bits, the checksum length: 5 bits.
-    Words15,
-    /// 18 words, entropy length: 192 bits, the checksum length: 6 bits.
-    Words18,
-    /// 21 words, entropy length: 224 bits, the checksum length: 7 bits.
-    Words21,
-    /// 24 words, entropy length: 256 bits, the checksum length: 8 bits.
-    Words24,
+/// Shared storage and core operations backing both [`Mnemonic`] and [`AnyMnemonic`].
+#[derive(Clone, PartialEq, Eq)]
+struct MnemonicInner {
+    phrase: Phrase,
+    entropy: Entropy,
 }
 
-impl fmt::Display for Count {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{} words (entropy {} bits + checksum {} bits)",
-            self.word_count(),
-            self.entropy_bit_length(),
-            self.checksum_bit_length()
-        )
-    }
-}
+impl MnemonicInner {
+    #[cfg(feature = "rand")]
+    #[inline]
+    fn generate(lang: impl WordLookup, word_count: WordCount) -> Self {
+        let entropy = Entropy::generate(word_count);
+        let phrase = encode_entropy(lang, &entropy);
 
-impl From<Count> for usize {
-    fn from(count: Count) -> Self {
-        match count {
-            Count::Words12 => 12,
-            Count::Words15 => 15,
-            Count::Words18 => 18,
-            Count::Words21 => 21,
-            Count::Words24 => 24,
-        }
-    }
-}
-
-impl TryFrom<usize> for Count {
-    type Error = Error;
-
-    fn try_from(count: usize) -> Result<Self, Self::Error> {
-        Self::from_word_count(count)
-    }
-}
-
-impl Count {
-    /// Creates a [`Count`] for a mnemonic phrase with the given word count.
-    const fn from_word_count(count: usize) -> Result<Self, Error> {
-        Ok(match count {
-            12 => Self::Words12,
-            15 => Self::Words15,
-            18 => Self::Words18,
-            21 => Self::Words21,
-            24 => Self::Words24,
-            others => return Err(Error::BadWordCount(others)),
-        })
+        Self { phrase, entropy }
     }
 
-    /// Creates a [`Count`] for a mnemonic phrase with the given entropy byte length.
-    const fn from_entropy_byte_len(len: usize) -> Result<Self, Error> {
-        Ok(match len {
-            16 => Self::Words12,
-            20 => Self::Words15,
-            24 => Self::Words18,
-            28 => Self::Words21,
-            32 => Self::Words24,
-            others => return Err(Error::BadEntropyBitCount(others.saturating_mul(BITS_PER_BYTE))),
-        })
+    #[inline]
+    fn from_entropy(lang: impl WordLookup, entropy: &[u8]) -> Result<Self, Error> {
+        let entropy = Entropy::from_slice(entropy)?;
+        let phrase = encode_entropy(lang, &entropy);
+
+        Ok(Self { phrase, entropy })
     }
 
-    /// Returns the number of words.
-    pub const fn word_count(&self) -> usize {
-        match self {
-            Self::Words12 => 12,
-            Self::Words15 => 15,
-            Self::Words18 => 18,
-            Self::Words21 => 21,
-            Self::Words24 => 24,
+    #[inline]
+    fn from_phrase(lang: impl WordLookup, phrase: &str) -> Result<Self, Error> {
+        match normalize_utf8(phrase) {
+            Some(normalized) => Self::from_normalized_phrase(lang, normalized.as_str()),
+            None => Self::from_normalized_phrase(lang, phrase),
         }
     }
 
-    /// Returns the size of `entropy + checksum` in bits.
-    pub const fn total_bit_length(&self) -> usize {
-        self.entropy_bit_length() + self.checksum_bit_length()
+    #[inline]
+    fn from_normalized_phrase(lang: impl WordLookup, phrase: &str) -> Result<Self, Error> {
+        let decoded = decode_phrase(lang, phrase, DecodeMode::BuildNormalizedPhrase)?;
+        let normalized_phrase = decoded
+            .normalized_phrase
+            .expect("BuildNormalizedPhrase always constructs a normalized phrase");
+
+        Ok(Self { phrase: normalized_phrase, entropy: decoded.entropy })
     }
 
-    /// Returns the size of entropy in bits.
-    pub const fn entropy_bit_length(&self) -> usize {
-        match self {
-            Self::Words12 => 128,
-            Self::Words15 => 160,
-            Self::Words18 => 192,
-            Self::Words21 => 224,
-            Self::Words24 => 256,
-        }
+    #[inline]
+    fn validate(lang: impl WordLookup, phrase: &str) -> Result<(), Error> {
+        let normalized = normalize_utf8(phrase);
+        let phrase = normalized.as_deref().map_or(phrase, String::as_str);
+
+        let _ = decode_phrase(lang, phrase, DecodeMode::ValidateOnly)?;
+        Ok(())
     }
 
-    /// Returns the size of entropy in bytes.
-    const fn entropy_byte_length(&self) -> usize {
-        match self {
-            Self::Words12 => 16,
-            Self::Words15 => 20,
-            Self::Words18 => 24,
-            Self::Words21 => 28,
-            Self::Words24 => 32,
-        }
+    #[inline]
+    fn to_seed(&self, passphrase: &str) -> [u8; 64] {
+        // The stored phrase is already NFKD-normalized.
+        to_seed(self.phrase(), passphrase)
     }
 
-    /// Returns the size of checksum in bits.
-    pub const fn checksum_bit_length(&self) -> usize {
-        match self {
-            Self::Words12 => 4,
-            Self::Words15 => 5,
-            Self::Words18 => 6,
-            Self::Words21 => 7,
-            Self::Words24 => 8,
-        }
+    #[inline]
+    fn phrase(&self) -> &str {
+        &self.phrase
+    }
+
+    #[inline]
+    fn into_phrase(mut self) -> String {
+        // Swap out the inner string so `Zeroizing<String>` drops empty while `entropy` is still
+        // zeroized on drop.
+        mem::take(&mut self.phrase)
+    }
+
+    #[inline]
+    fn entropy(&self) -> &[u8] {
+        self.entropy.as_slice()
+    }
+
+    #[inline]
+    fn into_entropy(self) -> Vec<u8> {
+        // Copy entropy bytes out; `self` drops immediately and zeroizes both phrase and entropy.
+        self.entropy.to_vec()
     }
 }
 
@@ -178,12 +137,24 @@ impl Count {
 ///
 /// For example, a 12 word mnemonic phrase is essentially a friendly representation of
 /// a 128-bit key, while a 24 word mnemonic phrase is essentially a 256-bit key.
-#[derive(Clone, PartialEq, Eq)]
 pub struct Mnemonic<L = English> {
     lang: StaticLanguage<L>,
-    phrase: Zeroizing<String>,
-    entropy: Entropy,
+    inner: MnemonicInner,
 }
+
+impl<L> Clone for Mnemonic<L> {
+    fn clone(&self) -> Self {
+        Self { lang: self.lang, inner: self.inner.clone() }
+    }
+}
+
+impl<L> PartialEq for Mnemonic<L> {
+    fn eq(&self, other: &Self) -> bool {
+        self.inner == other.inner
+    }
+}
+
+impl<L> Eq for Mnemonic<L> {}
 
 impl<L: Language> fmt::Debug for Mnemonic<L> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -217,29 +188,26 @@ impl<L: Language> Mnemonic<L> {
     /// # Examples
     ///
     /// ```rust
-    /// use bip0039::{Count, Mnemonic};
+    /// use bip0039::{Mnemonic, WordCount};
     ///
-    /// let mnemonic = <Mnemonic>::generate(Count::Words12);
+    /// let mnemonic = <Mnemonic>::generate(WordCount::Words12);
     /// let phrase = mnemonic.phrase();
     /// ```
     #[cfg_attr(
         feature = "chinese-simplified",
         doc = r##"
 ```rust
-use bip0039::{ChineseSimplified, Count, Mnemonic};
+use bip0039::{ChineseSimplified, Mnemonic, WordCount};
 
-let mnemonic = <Mnemonic<ChineseSimplified>>::generate(Count::Words24);
+let mnemonic = <Mnemonic<ChineseSimplified>>::generate(WordCount::Words24);
 let phrase = mnemonic.phrase();
 ```
 "##
     )]
     #[cfg(feature = "rand")]
-    pub fn generate(word_count: Count) -> Self {
+    pub fn generate(word_count: WordCount) -> Self {
         let lang = StaticLanguage::<L>::new();
-        let entropy = Entropy::generate(word_count);
-        let phrase = encode_entropy(lang, &entropy);
-
-        Self { lang, phrase, entropy }
+        Self { lang, inner: MnemonicInner::generate(lang, word_count) }
     }
 
     /// Creates a new [`Mnemonic`] from the given entropy.
@@ -255,10 +223,7 @@ let phrase = mnemonic.phrase();
     /// ```
     pub fn from_entropy(entropy: &[u8]) -> Result<Self, Error> {
         let lang = StaticLanguage::<L>::new();
-        let entropy = Entropy::from_slice(entropy)?;
-        let phrase = encode_entropy(lang, &entropy);
-
-        Ok(Self { lang, phrase, entropy })
+        Ok(Self { lang, inner: MnemonicInner::from_entropy(lang, entropy)? })
     }
 
     /// Creates a [`Mnemonic`] from an existing mnemonic phrase.
@@ -280,10 +245,8 @@ let phrase = mnemonic.phrase();
     /// assert_eq!(mnemonic.unwrap_err(), Error::UnknownWord("shit".into()));
     /// ```
     pub fn from_phrase(phrase: &str) -> Result<Self, Error> {
-        match normalize_utf8(phrase) {
-            Some(normalized) => Self::from_normalized_phrase(normalized.as_str()),
-            None => Self::from_normalized_phrase(phrase),
-        }
+        let lang = StaticLanguage::<L>::new();
+        Ok(Self { lang, inner: MnemonicInner::from_phrase(lang, phrase)? })
     }
 
     /// Creates a [`Mnemonic`] from a phrase that is already normalized.
@@ -308,12 +271,7 @@ let phrase = mnemonic.phrase();
     /// ```
     pub fn from_normalized_phrase(phrase: &str) -> Result<Self, Error> {
         let lang = StaticLanguage::<L>::new();
-        let decoded = decode_phrase(lang, phrase, DecodeMode::BuildNormalizedPhrase)?;
-        let normalized_phrase = decoded
-            .normalized_phrase
-            .expect("BuildNormalizedPhrase always constructs a normalized phrase");
-
-        Ok(Mnemonic { lang, phrase: normalized_phrase, entropy: decoded.entropy })
+        Ok(Self { lang, inner: MnemonicInner::from_normalized_phrase(lang, phrase)? })
     }
 
     /// Validates the word count and checksum of a mnemonic phrase.
@@ -350,12 +308,7 @@ assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()))
 "##
     )]
     pub fn validate(phrase: &str) -> Result<(), Error> {
-        let lang = StaticLanguage::<L>::new();
-        let normalized = normalize_utf8(phrase);
-        let phrase = normalized.as_deref().map_or(phrase, String::as_str);
-
-        let _ = decode_phrase(lang, phrase, DecodeMode::ValidateOnly)?;
-        Ok(())
+        MnemonicInner::validate(StaticLanguage::<L>::new(), phrase)
     }
 
     /// Generates the seed from the [`Mnemonic`] and the passphrase.
@@ -372,8 +325,7 @@ assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()))
     /// assert_eq!(mnemonic.to_seed("").len(), 64);
     /// ```
     pub fn to_seed(&self, passphrase: &str) -> [u8; 64] {
-        // the phrase has been normalized
-        to_seed(self.phrase(), passphrase)
+        self.inner.to_seed(passphrase)
     }
 
     /// Returns the mnemonic phrase as a string slice.
@@ -381,38 +333,33 @@ assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()))
     /// Note: the returned phrase is normalized (UTF-8 NFKD; words separated by single ASCII
     /// spaces).
     pub fn phrase(&self) -> &str {
-        &self.phrase
+        self.inner.phrase()
     }
 
     /// Consumes the `Mnemonic` and return the phrase as a `String`.
-    pub fn into_phrase(mut self) -> String {
-        // Create an empty string and swap values with the mnemonic's phrase.
-        // This allows `Mnemonic` to implement `Drop`, while still returning the phrase.
-        mem::take(&mut self.phrase)
+    pub fn into_phrase(self) -> String {
+        self.inner.into_phrase()
     }
 
     /// Returns the original entropy of the mnemonic phrase.
     pub fn entropy(&self) -> &[u8] {
-        self.entropy.as_slice()
+        self.inner.entropy()
     }
 
     /// Consumes the `Mnemonic` and return the entropy as a `Vec<u8>`.
     pub fn into_entropy(self) -> Vec<u8> {
-        // Copy entropy bytes out; `self` drops immediately and zeroizes both phrase and entropy.
-        self.entropy.to_vec()
+        self.inner.into_entropy()
     }
 }
 
 /// A mnemonic representation with a runtime-selected language.
 ///
-/// This is a non-breaking alternative to `Mnemonic<L>` for applications that want to select a
-/// language at runtime (e.g. from user configuration), while keeping the existing generic API
-/// intact.
+/// This is a alternative to `Mnemonic<L>` for applications that want to select a
+/// language at runtime (e.g. from user configuration).
 #[derive(Clone, Eq, PartialEq)]
 pub struct AnyMnemonic {
     lang: AnyLanguage,
-    phrase: Zeroizing<String>,
-    entropy: Entropy,
+    inner: MnemonicInner,
 }
 
 impl fmt::Debug for AnyMnemonic {
@@ -441,18 +388,15 @@ impl AnyMnemonic {
     /// # Example
     ///
     /// ```rust
-    /// use bip0039::{AnyMnemonic, BuiltInLanguage, Count};
+    /// use bip0039::{AnyMnemonic, BuiltInLanguage, WordCount};
     ///
-    /// let mnemonic = AnyMnemonic::generate(BuiltInLanguage::English, Count::Words12);
+    /// let mnemonic = AnyMnemonic::generate(BuiltInLanguage::English, WordCount::Words12);
     /// let phrase = mnemonic.phrase();
     /// ```
     #[cfg(feature = "rand")]
-    pub fn generate(language: impl Into<AnyLanguage>, word_count: Count) -> Self {
+    pub fn generate(language: impl Into<AnyLanguage>, word_count: WordCount) -> Self {
         let lang = language.into();
-        let entropy = Entropy::generate(word_count);
-        let phrase = encode_entropy(lang, &entropy);
-
-        Self { lang, phrase, entropy }
+        Self { lang, inner: MnemonicInner::generate(lang, word_count) }
     }
 
     /// Creates a new [`AnyMnemonic`] from the given entropy using `language`.
@@ -460,7 +404,7 @@ impl AnyMnemonic {
     /// # Example
     ///
     /// ```rust
-    /// use bip0039::{AnyMnemonic, BuiltInLanguage, Count};
+    /// use bip0039::{AnyMnemonic, BuiltInLanguage};
     ///
     /// let entropy = const_hex::decode("1a486a5fbe53639984cb64b070755f7b").unwrap();
     /// let mnemonic = AnyMnemonic::from_entropy(BuiltInLanguage::English, &entropy).unwrap();
@@ -468,10 +412,7 @@ impl AnyMnemonic {
     /// ```
     pub fn from_entropy(language: impl Into<AnyLanguage>, entropy: &[u8]) -> Result<Self, Error> {
         let lang = language.into();
-        let entropy = Entropy::from_slice(entropy)?;
-        let phrase = encode_entropy(lang, &entropy);
-
-        Ok(Self { lang, phrase, entropy })
+        Ok(Self { lang, inner: MnemonicInner::from_entropy(lang, entropy)? })
     }
 
     /// Creates an [`AnyMnemonic`] from an existing mnemonic phrase using `language`.
@@ -494,10 +435,7 @@ impl AnyMnemonic {
     /// ```
     pub fn from_phrase(language: impl Into<AnyLanguage>, phrase: &str) -> Result<Self, Error> {
         let lang = language.into();
-        match normalize_utf8(phrase) {
-            Some(normalized) => Self::from_normalized_phrase(lang, normalized.as_str()),
-            None => Self::from_normalized_phrase(lang, phrase),
-        }
+        Ok(Self { lang, inner: MnemonicInner::from_phrase(lang, phrase)? })
     }
 
     /// Creates an [`AnyMnemonic`] from a phrase that is already normalized using `language`.
@@ -522,12 +460,7 @@ impl AnyMnemonic {
         phrase: &str,
     ) -> Result<Self, Error> {
         let lang = language.into();
-        let decoded = decode_phrase(lang, phrase, DecodeMode::BuildNormalizedPhrase)?;
-        let normalized_phrase = decoded
-            .normalized_phrase
-            .expect("BuildNormalizedPhrase always constructs a normalized phrase");
-
-        Ok(Self { lang, phrase: normalized_phrase, entropy: decoded.entropy })
+        Ok(Self { lang, inner: MnemonicInner::from_normalized_phrase(lang, phrase)? })
     }
 
     /// Validates the word count and checksum of a mnemonic phrase using `language`.
@@ -550,27 +483,21 @@ impl AnyMnemonic {
         feature = "japanese",
         doc = r##"
 ```rust
-use bip0039::{Error, Japanese, Mnemonic};
+use bip0039::{AnyMnemonic, BuiltInLanguage, Error};
 use unicode_normalization::UnicodeNormalization;
 
 let phrase = "そつう れきだい ほんやく わかす りくつ ばいか ろせん やちん そつう れきだい ほんやく わかめ";
-let result = <Mnemonic<Japanese>>::validate(phrase);
+let result = AnyMnemonic::validate(BuiltInLanguage::Japanese, phrase);
 assert!(result.is_ok());
 
 let phrase = "そつう れきだい ほんやく わかす りくつ ばいか ろせん やちん そつう れきだい ほんやく ばか";
-let result = <Mnemonic<Japanese>>::validate(phrase);
+let result = AnyMnemonic::validate(BuiltInLanguage::Japanese, phrase);
 assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()));
 ```
 "##
     )]
-    ///
     pub fn validate(language: impl Into<AnyLanguage>, phrase: &str) -> Result<(), Error> {
-        let lang = language.into();
-        let normalized = normalize_utf8(phrase);
-        let phrase = normalized.as_deref().map_or(phrase, String::as_str);
-
-        let _ = decode_phrase(lang, phrase, DecodeMode::ValidateOnly)?;
-        Ok(())
+        MnemonicInner::validate(language.into(), phrase)
     }
 
     /// Generates the seed from the [`AnyMnemonic`] and the passphrase.
@@ -588,8 +515,7 @@ assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()))
     /// assert_eq!(seed.len(), 64);
     /// ```
     pub fn to_seed(&self, passphrase: &str) -> [u8; 64] {
-        // phrase is already normalized
-        to_seed(self.phrase(), passphrase)
+        self.inner.to_seed(passphrase)
     }
 
     /// Returns the language used to encode/decode this mnemonic.
@@ -612,43 +538,40 @@ assert_eq!(result.unwrap_err(), Error::UnknownWord("ばか".nfkd().to_string()))
     /// Note: the returned phrase is normalized (UTF-8 NFKD; words separated by single ASCII
     /// spaces).
     pub fn phrase(&self) -> &str {
-        &self.phrase
+        self.inner.phrase()
     }
 
     /// Consumes the `AnyMnemonic` and return the phrase as a `String`.
-    pub fn into_phrase(mut self) -> String {
-        // Create an empty string and swap values with the mnemonic's phrase.
-        // This allows `Mnemonic` to implement `Drop`, while still returning the phrase.
-        mem::take(&mut self.phrase)
+    pub fn into_phrase(self) -> String {
+        self.inner.into_phrase()
     }
 
     /// Returns the original entropy of the mnemonic phrase.
     pub fn entropy(&self) -> &[u8] {
-        self.entropy.as_slice()
+        self.inner.entropy()
     }
 
     /// Consumes the `AnyMnemonic` and return the entropy as a `Vec<u8>`.
     pub fn into_entropy(self) -> Vec<u8> {
-        // Copy entropy bytes out; `self` drops immediately and zeroizes both phrase and entropy.
-        self.entropy.to_vec()
+        self.inner.into_entropy()
     }
 }
 
 impl<L: Language> From<Mnemonic<L>> for AnyMnemonic {
-    fn from(mut value: Mnemonic<L>) -> Self {
-        let lang = AnyLanguage::of::<L>();
-        let entropy = value.entropy.clone();
-        Self { lang, phrase: Zeroizing::new(mem::take(&mut value.phrase)), entropy }
+    fn from(value: Mnemonic<L>) -> Self {
+        Self { lang: AnyLanguage::of::<L>(), inner: value.inner }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use zeroize::{Zeroize, Zeroizing};
+
     use super::*;
 
     #[test]
     fn test_mnemonic_roundtrip() {
-        let mnemonic = <Mnemonic>::generate(Count::Words12);
+        let mnemonic = <Mnemonic>::generate(WordCount::Words12);
         let entropy = mnemonic.entropy();
         let phrase = mnemonic.phrase();
 
@@ -667,7 +590,7 @@ mod tests {
     fn test_any_mnemonic_roundtrip() {
         let english = AnyLanguage::of::<English>();
 
-        let mnemonic = AnyMnemonic::generate(english, Count::Words12);
+        let mnemonic = AnyMnemonic::generate(english, WordCount::Words12);
         let entropy = mnemonic.entropy();
         let phrase = mnemonic.phrase();
 
@@ -677,7 +600,7 @@ mod tests {
         }
 
         {
-            let m = <AnyMnemonic>::from_phrase(english, phrase).unwrap();
+            let m = AnyMnemonic::from_phrase(english, phrase).unwrap();
             assert_eq!(entropy, m.entropy());
         }
     }
@@ -696,14 +619,14 @@ mod tests {
         fn assert_phrase(_: &Zeroizing<String>) {}
         fn assert_entropy(_: &Zeroizing<[u8; entropy::MAX_ENTROPY_BYTES]>) {}
 
-        assert_phrase(&m.phrase);
-        assert_entropy(m.entropy.bytes());
+        assert_phrase(&m.inner.phrase);
+        assert_entropy(m.inner.entropy.bytes());
         drop(m);
 
         #[derive(Clone, Debug, PartialEq)]
         struct PanicOnNonZeroDrop(u8);
 
-        impl zeroize::Zeroize for PanicOnNonZeroDrop {
+        impl Zeroize for PanicOnNonZeroDrop {
             fn zeroize(&mut self) {
                 self.0 = 0;
             }

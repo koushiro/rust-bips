@@ -8,9 +8,7 @@
 #[cfg(not(feature = "std"))]
 use alloc::string::String;
 
-use zeroize::Zeroizing;
-
-use super::MAX_WORD_COUNT;
+use super::{MAX_WORD_COUNT, Phrase};
 
 /// Fixed-capacity stack buffer holding up to [`MAX_WORD_COUNT`] mnemonic word slices.
 pub struct Words<'a> {
@@ -51,10 +49,10 @@ impl<'a> Words<'a> {
     }
 
     /// Joins the collected words with single ASCII spaces using exact pre-allocated capacity.
-    pub fn join(&self) -> Zeroizing<String> {
+    pub fn join(&self) -> Phrase {
         let words = self.as_slice();
         if words.is_empty() {
-            return Zeroizing::new(String::new());
+            return Phrase::default();
         }
 
         let exact_len = self.total_bytes + (words.len() - 1);
@@ -64,7 +62,7 @@ impl<'a> Words<'a> {
             out.push(' ');
             out.push_str(word);
         }
-        Zeroizing::new(out)
+        Phrase::new(out)
     }
 }
 

@@ -19,12 +19,12 @@ Another Rust implementation of [BIP-0039](https://github.com/bitcoin/bips/blob/m
 ### Compile-time language selection
 
 ```rust
-use bip0039::{Count, English, Mnemonic};
+use bip0039::{English, Mnemonic, WordCount};
 
 // Generate an English mnemonic with 12 words randomly
-let mnemonic = <Mnemonic<English>>::generate(Count::Words12);
+let mnemonic = <Mnemonic<English>>::generate(WordCount::Words12);
 // Or use the default generic type (English).
-let mnemonic = <Mnemonic>::generate(Count::Words12);
+let mnemonic = <Mnemonic>::generate(WordCount::Words12);
 println!("phrase: {}", mnemonic.phrase());
 
 // Generate the HD wallet seed from the mnemonic and the passphrase.
@@ -36,10 +36,10 @@ println!("seed: {}", const_hex::encode(seed));
 ### Runtime language selection
 
 ```rust
-use bip0039::{AnyLanguage, AnyMnemonic, BuiltInLanguage, Count, English};
+use bip0039::{AnyLanguage, AnyMnemonic, BuiltInLanguage, English, WordCount};
 
 // Generate an English mnemonic with 12 words randomly
-let mnemonic = AnyMnemonic::generate(BuiltInLanguage::English, Count::Words12);
+let mnemonic = AnyMnemonic::generate(BuiltInLanguage::English, WordCount::Words12);
 assert_eq!(mnemonic.language(), AnyLanguage::of::<English>());
 println!("phrase: {}", mnemonic.phrase());
 

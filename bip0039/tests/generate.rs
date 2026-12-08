@@ -1,22 +1,22 @@
 #[cfg(feature = "rand")]
 #[test]
 fn test_generate() {
-    use bip0039::{Count, Language, Mnemonic, language};
+    use bip0039::{Language, Mnemonic, WordCount, language};
 
-    fn generate<L: Language>(expected_word_count: Count) {
+    fn generate<L: Language>(expected_word_count: WordCount) {
         let mnemonic = <Mnemonic<L>>::generate(expected_word_count);
         let actual_word_count = mnemonic.phrase().split_whitespace().count();
-        assert_eq!(actual_word_count, expected_word_count.word_count());
+        assert_eq!(actual_word_count, expected_word_count.as_usize());
         assert_eq!(mnemonic.to_seed("").len(), 64);
     }
 
     macro_rules! generate_tests {
         ($lang:path) => {{
-            generate::<$lang>(Count::Words12);
-            generate::<$lang>(Count::Words15);
-            generate::<$lang>(Count::Words18);
-            generate::<$lang>(Count::Words21);
-            generate::<$lang>(Count::Words24);
+            generate::<$lang>(WordCount::Words12);
+            generate::<$lang>(WordCount::Words15);
+            generate::<$lang>(WordCount::Words18);
+            generate::<$lang>(WordCount::Words21);
+            generate::<$lang>(WordCount::Words24);
         }};
     }
 

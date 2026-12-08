@@ -5,10 +5,10 @@ use core::{error, fmt};
 /// The BIP-0039 error.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Error {
-    /// Mnemonic only support 12/15/18/21/24 words.
-    BadWordCount(usize),
-    /// Entropy was not a multiple of 32 bits or between 128-256n bits in length.
-    BadEntropyBitCount(usize),
+    /// Mnemonic only supports 12, 15, 18, 21, or 24 words.
+    InvalidWordCount(usize),
+    /// Entropy length must be 16, 20, 24, 28, or 32 bytes.
+    InvalidEntropyLength(usize),
     /// Mnemonic contains an unknown word.
     UnknownWord(String),
     /// The mnemonic has an invalid checksum.
@@ -18,15 +18,14 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::BadWordCount(count) => {
-                write!(f, "BIP-0039 mnemonic only supports 12/15/18/21/24 words: {count}")
+            Error::InvalidWordCount(count) => {
+                write!(f, "invalid word count: {count} (expected 12, 15, 18, 21, or 24)")
             },
-            Error::BadEntropyBitCount(count) => write!(
-                f,
-                "entropy was not between 128-256 bits or not a multiple of 32 bits: {count} bits"
-            ),
-            Error::UnknownWord(word) => write!(f, "mnemonic contains an unknown word: {word}"),
-            Error::InvalidChecksum => write!(f, "mnemonic has an invalid checksum"),
+            Error::InvalidEntropyLength(len) => {
+                write!(f, "invalid entropy length: {len} bytes (expected 16, 20, 24, 28, or 32)")
+            },
+            Error::UnknownWord(word) => write!(f, "unknown word: {word}"),
+            Error::InvalidChecksum => f.write_str("invalid checksum"),
         }
     }
 }
