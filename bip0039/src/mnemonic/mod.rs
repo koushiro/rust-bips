@@ -641,7 +641,7 @@ mod tests {
             for word in phrase.split_whitespace() {
                 assert!(
                     !formatted.contains(word),
-                    "secret word '{word}' leaked in Debug output: {formatted}"
+                    "mnemonic Debug output must not contain secret phrase words"
                 );
             }
             assert!(formatted.contains("Words12"));
