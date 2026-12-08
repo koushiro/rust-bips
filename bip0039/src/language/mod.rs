@@ -155,9 +155,11 @@ impl AnyLanguage {
 /// while also supporting runtime-selected [`AnyLanguage`].
 pub(crate) trait WordLookup: Copy {
     fn word_of(self, index: usize) -> &'static str;
+    fn index_of(self, word: &str) -> Option<usize>;
 }
 
 /// Zero-sized [`WordLookup`] adapter for compile-time [`Language`] types.
+#[derive(PartialEq, Eq)]
 pub(crate) struct StaticLanguage<L>(PhantomData<L>);
 
 impl<L> Copy for StaticLanguage<L> {}
@@ -181,12 +183,22 @@ impl<L: Language> WordLookup for StaticLanguage<L> {
     fn word_of(self, index: usize) -> &'static str {
         L::word_of(index)
     }
+
+    #[inline]
+    fn index_of(self, word: &str) -> Option<usize> {
+        L::index_of(word)
+    }
 }
 
 impl WordLookup for AnyLanguage {
     #[inline]
     fn word_of(self, index: usize) -> &'static str {
         AnyLanguage::word_of(self, index)
+    }
+
+    #[inline]
+    fn index_of(self, word: &str) -> Option<usize> {
+        AnyLanguage::index_of(self, word)
     }
 }
 

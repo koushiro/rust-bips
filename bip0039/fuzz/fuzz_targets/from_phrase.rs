@@ -121,7 +121,7 @@ fuzz_target!(|input: Input<'_>| {
             if input.do_negative {
                 // 1) Unknown word path should return UnknownWord (not panic).
                 let bad_unknown = flip_some_words_to_unknown(normalized);
-                let err = <Mnemonic<English>>::from_phrase(bad_unknown).unwrap_err();
+                let err = <Mnemonic<English>>::from_phrase(&bad_unknown).unwrap_err();
                 match err {
                     Error::UnknownWord(word) => assert_eq!(word, "not_in_wordlist"),
                     _ => panic!("unexpected error for unknown word: {err:?}"),
