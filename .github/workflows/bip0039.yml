@@ -58,35 +58,26 @@ jobs:
         with:
           workspaces: bip0039 -> target
 
-      - name: Run cargo clippy
+      - name: Run cargo clippy (all features)
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Run cargo clippy (no_std, all languages)
+        run: cargo clippy -p bip0039 --no-default-features --features all-languages -- -D warnings
 
-  build-default-features:
+  check-features:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: bip0039 -> target
-      - run: cargo build -p bip0039
-
-  build-no-default-features:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: bip0039 -> target
-      - run: cargo build -p bip0039 --no-default-features
-
-  build-all-features:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: bip0039 -> target
-      - run: cargo build -p bip0039 --all-features
+      - name: Check default features
+        run: cargo check -p bip0039
+      - name: Check no_std (core)
+        run: cargo check -p bip0039 --no-default-features
+      - name: Check no_std (all languages)
+        run: cargo check -p bip0039 --no-default-features --features all-languages
+      - name: Check all features
+        run: cargo check -p bip0039 --all-features
 
   check-docs:
     runs-on: ubuntu-latest
@@ -98,6 +89,8 @@ jobs:
 
       - name: Generate docs
         run: cargo doc --no-deps -p bip0039 --lib --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
 
   check-msrv:
     runs-on: ubuntu-latest
