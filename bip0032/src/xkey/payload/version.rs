@@ -246,10 +246,12 @@ impl KnownVersion {
     }
 
     /// Returns the known version descriptor for raw version bytes, if any.
-    pub fn from_raw(raw: u32) -> Option<Self> {
-        Version::Public(raw)
-            .into_known_version()
-            .or_else(|| Version::Private(raw).into_known_version())
+    pub const fn from_raw(raw: u32) -> Option<Self> {
+        if let Some(version) = Version::Public(raw).into_known_version() {
+            Some(version)
+        } else {
+            Version::Private(raw).into_known_version()
+        }
     }
 }
 

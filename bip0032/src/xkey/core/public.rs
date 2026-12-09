@@ -1,5 +1,5 @@
 #[cfg(not(feature = "std"))]
-use alloc::format;
+use alloc::{format, string::String};
 use core::{
     fmt,
     hash::{Hash, Hasher},
@@ -82,6 +82,11 @@ impl<C: Curve> ExtendedPublicKey<C> {
         self.meta.parent_fingerprint
     }
 
+    /// Returns the fingerprint of this key (first 4 bytes of Hash160 of the serialized public key).
+    pub fn fingerprint(&self) -> [u8; 4] {
+        key_fingerprint(self.to_bytes().as_ref())
+    }
+
     /// Returns the chain code for this key.
     pub const fn chain_code(&self) -> [u8; 32] {
         self.meta.chain_code
@@ -155,42 +160,22 @@ impl<C: Bip32Curve> ExtendedPublicKey<C> {
     }
 }
 
-// BIP32 encoding
+// BIP32 encoding & decoding
 impl<C: Bip32Curve> ExtendedPublicKey<C> {
-    /// Encodes this key with the specified version bytes.
-    pub fn encode_with(&self, version: Version) -> Result<ExtendedKeyPayload> {
+    /// Encodes this key as a Base58Check string with the specified version bytes.
+    pub fn encode(&self, version: Version) -> Result<String> {
         if !version.is_public() {
             return Err(Error::new(ErrorKind::InvalidVersion, "expected public version bytes")
                 .with_context("version", version));
         }
 
-        Ok(self.encode_with_unchecked(version))
+        let key_data = CurvePublicKey::to_bytes(&self.public_key);
+        Ok(ExtendedKeyPayload::encode(version, &self.meta, &key_data))
     }
 
-    /// Encodes this key with the specified version bytes without validation.
-    pub fn encode_with_unchecked(&self, version: Version) -> ExtendedKeyPayload {
-        ExtendedKeyPayload {
-            version,
-            meta: self.meta.clone(),
-            key_data: CurvePublicKey::to_bytes(&self.public_key),
-        }
-    }
-}
-
-// BIP32 decoding
-impl<C: Bip32Curve> FromStr for ExtendedPublicKey<C> {
-    type Err = Error;
-
-    fn from_str(encoded: &str) -> Result<Self> {
-        let payload = encoded.parse::<ExtendedKeyPayload>()?;
-        Self::try_from(payload)
-    }
-}
-
-impl<C: Bip32Curve> TryFrom<ExtendedKeyPayload> for ExtendedPublicKey<C> {
-    type Error = Error;
-
-    fn try_from(payload: ExtendedKeyPayload) -> Result<Self> {
+    /// Decodes a Base58Check-encoded extended public key along with its version bytes.
+    pub fn decode(encoded: &str) -> Result<(Self, Version)> {
+        let payload = ExtendedKeyPayload::decode(encoded)?;
         if !payload.version.is_public() {
             return Err(Error::new(ErrorKind::InvalidVersion, "extended key is not public")
                 .with_context("version", payload.version));
@@ -203,6 +188,14 @@ impl<C: Bip32Curve> TryFrom<ExtendedKeyPayload> for ExtendedPublicKey<C> {
                     .set_source(err)
             })?;
 
-        Ok(Self { meta: payload.meta.clone(), public_key })
+        Ok((Self { meta: payload.meta.clone(), public_key }, payload.version))
+    }
+}
+
+impl<C: Bip32Curve> FromStr for ExtendedPublicKey<C> {
+    type Err = Error;
+
+    fn from_str(encoded: &str) -> Result<Self> {
+        Self::decode(encoded).map(|(key, _)| key)
     }
 }

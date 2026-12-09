@@ -1,5 +1,4 @@
 use ed25519_dalek::{SigningKey, VerifyingKey};
-use zeroize::Zeroizing;
 
 use crate::curve::{
     CurveError, CurvePrivateKey, CurvePublicKey,
@@ -32,8 +31,8 @@ impl CurvePrivateKey for SigningKey {
         Ok(SigningKey::from_bytes(bytes))
     }
 
-    fn to_bytes(&self) -> Zeroizing<Self::Bytes> {
-        Zeroizing::new(self.to_bytes())
+    fn to_bytes(&self) -> Self::Bytes {
+        self.to_bytes()
     }
 
     fn to_public(&self) -> Self::PublicKey {

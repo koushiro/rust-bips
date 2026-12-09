@@ -82,8 +82,9 @@ impl<C: Slip10HardenedCurve> ExtendedPrivateKey<C> {
             Error::new(ErrorKind::InvalidDerivation, "maximum derivation depth exceeded")
         })?;
 
+        let private_bytes = self.private_key_bytes();
         let mut data = Zeroizing::new([0u8; 1 + 32 + 4]);
-        data[1..33].copy_from_slice(CurvePrivateKey::to_bytes(&self.private_key).as_ref());
+        data[1..33].copy_from_slice(private_bytes.as_ref());
         data[33..].copy_from_slice(&child.to_bytes());
 
         loop {
@@ -152,7 +153,7 @@ impl<C: Slip10Curve> ExtendedPrivateKey<C> {
         // Cache the serialized parent public key when computed for non-hardened HMAC input so
         // fingerprint calculation can reuse it without a second `to_public()` scalar multiply.
         let parent_public_bytes = if hardened {
-            let private_bytes = CurvePrivateKey::to_bytes(&self.private_key);
+            let private_bytes = self.private_key_bytes();
             data[1..33].copy_from_slice(private_bytes.as_ref());
             data[33..].copy_from_slice(&child_bytes);
             None

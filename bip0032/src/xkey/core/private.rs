@@ -1,5 +1,5 @@
 #[cfg(not(feature = "std"))]
-use alloc::format;
+use alloc::{format, string::String};
 use core::{fmt, str::FromStr};
 
 use hmac::Mac;
@@ -98,11 +98,19 @@ impl<C: Curve> ExtendedPrivateKey<C> {
 
     /// Returns the private key bytes.
     ///
-    /// # Warning
+    /// # Security
     ///
-    /// Exposes raw private key material. Handle with care.
-    pub fn to_bytes(&self) -> Zeroizing<<C::PrivateKey as CurvePrivateKey>::Bytes> {
+    /// Exposes raw private key material without automatic zeroization on the returned value.
+    /// Wrap it in [`zeroize::Zeroizing`] or wipe it explicitly when it is no longer needed.
+    pub fn to_bytes(&self) -> <C::PrivateKey as CurvePrivateKey>::Bytes {
         CurvePrivateKey::to_bytes(&self.private_key)
+    }
+
+    pub(crate) fn private_key_bytes(&self) -> Zeroizing<<C::PrivateKey as CurvePrivateKey>::Bytes>
+    where
+        <C::PrivateKey as CurvePrivateKey>::Bytes: zeroize::Zeroize,
+    {
+        Zeroizing::new(CurvePrivateKey::to_bytes(&self.private_key))
     }
 }
 
@@ -119,8 +127,9 @@ impl<C: Bip32Curve> ExtendedPrivateKey<C> {
 
         let (left, right) = hmac_sha512_split(&self.meta.chain_code, |mac| {
             if hardened {
+                let private_bytes = self.private_key_bytes();
                 mac.update(&[0u8]);
-                mac.update(CurvePrivateKey::to_bytes(&self.private_key).as_ref());
+                mac.update(private_bytes.as_ref());
                 mac.update(&child.to_bytes());
             } else {
                 let public_bytes = CurvePublicKey::to_bytes(&self.private_key.to_public());
@@ -176,41 +185,31 @@ impl<C: Bip32Curve> ExtendedPrivateKey<C> {
     }
 }
 
-// BIP32 encoding
+// BIP32 encoding & decoding
 impl<C: Bip32Curve> ExtendedPrivateKey<C> {
-    /// Encodes this key with the specified version bytes.
-    pub fn encode_with(&self, version: Version) -> Result<ExtendedKeyPayload> {
+    /// Encodes this key as a Base58Check string with the specified version bytes.
+    ///
+    /// # Security
+    ///
+    /// Exposes serialized private key material without automatic zeroization on the returned
+    /// `String`. Wrap it in [`zeroize::Zeroizing`] or wipe it explicitly when it is no longer
+    /// needed.
+    pub fn encode(&self, version: Version) -> Result<String> {
         if !version.is_private() {
             return Err(Error::new(ErrorKind::InvalidVersion, "expected private version bytes")
                 .with_context("version", version));
         }
 
-        Ok(self.encode_with_unchecked(version))
+        let private_bytes = self.private_key_bytes();
+        let mut key_data = Zeroizing::new([0u8; 33]);
+        key_data[1..].copy_from_slice(private_bytes.as_ref());
+
+        Ok(ExtendedKeyPayload::encode(version, &self.meta, &key_data))
     }
 
-    /// Encodes this key with the specified version bytes without validation.
-    pub fn encode_with_unchecked(&self, version: Version) -> ExtendedKeyPayload {
-        let mut key_data = [0u8; 33];
-        key_data[1..].copy_from_slice(CurvePrivateKey::to_bytes(&self.private_key).as_ref());
-
-        ExtendedKeyPayload { version, meta: self.meta.clone(), key_data }
-    }
-}
-
-// BIP32 decoding
-impl<C: Bip32Curve> FromStr for ExtendedPrivateKey<C> {
-    type Err = Error;
-
-    fn from_str(encoded: &str) -> Result<Self> {
-        let payload = encoded.parse::<ExtendedKeyPayload>()?;
-        Self::try_from(payload)
-    }
-}
-
-impl<C: Bip32Curve> TryFrom<ExtendedKeyPayload> for ExtendedPrivateKey<C> {
-    type Error = Error;
-
-    fn try_from(payload: ExtendedKeyPayload) -> Result<Self> {
+    /// Decodes a Base58Check-encoded extended private key along with its version bytes.
+    pub fn decode(encoded: &str) -> Result<(Self, Version)> {
+        let payload = ExtendedKeyPayload::decode(encoded)?;
         if !payload.version.is_private() {
             return Err(Error::new(ErrorKind::InvalidVersion, "extended key is not private")
                 .with_context("version", payload.version));
@@ -225,6 +224,14 @@ impl<C: Bip32Curve> TryFrom<ExtendedKeyPayload> for ExtendedPrivateKey<C> {
                 .set_source(err)
         })?;
 
-        Ok(Self { meta: payload.meta.clone(), private_key })
+        Ok((Self { meta: payload.meta.clone(), private_key }, payload.version))
+    }
+}
+
+impl<C: Bip32Curve> FromStr for ExtendedPrivateKey<C> {
+    type Err = Error;
+
+    fn from_str(encoded: &str) -> Result<Self> {
+        Self::decode(encoded).map(|(key, _)| key)
     }
 }

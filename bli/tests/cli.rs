@@ -417,11 +417,8 @@ fn generated_seed_can_be_derived() {
     let expected = Key::new(&mnemonic.to_seed(passphrase)).unwrap();
     let derived =
         success(&["derive", "-p", "m", "-o", "json"], generated["seed"].as_str().unwrap());
-    assert!(derived["private_key"] == expected.encode_with(Version::XPRV).unwrap().to_string());
-    assert!(
-        derived["public_key"]
-            == expected.public_key().encode_with(Version::XPUB).unwrap().to_string()
-    );
+    assert!(derived["private_key"] == expected.encode(Version::XPRV).unwrap());
+    assert!(derived["public_key"] == expected.public_key().encode(Version::XPUB).unwrap());
 }
 
 #[test]
@@ -461,8 +458,8 @@ fn derive_checks_path_origin_and_depth() {
 fn unknown_versions_are_not_assigned_an_arbitrary_network() {
     type Key = ExtendedPrivateKey<Secp256k1Curve<K256Backend>>;
     let key = ROOT_PRIVATE.parse::<Key>().unwrap();
-    let private = key.encode_with(Version::private(0x12345678)).unwrap().to_string();
-    let public = key.public_key().encode_with(Version::public(0x12345679)).unwrap().to_string();
+    let private = key.encode(Version::private(0x12345678)).unwrap();
+    let public = key.public_key().encode(Version::public(0x12345679)).unwrap();
     for input in [&private, &public] {
         let value = success(&["inspect", "--output", "json"], input);
         assert!(value["network"].is_null());
@@ -518,7 +515,7 @@ fn derive_network_and_version_preservation() {
         (Version::VPRV, "vprv", "vpub", "testnet"),
         (Version::VPRV_WSH, "Vprv", "Vpub", "testnet"),
     ] {
-        let input = key.encode_with(private_version).unwrap().to_string();
+        let input = key.encode(private_version).unwrap();
         let child = success(&["derive", "-p", "0", "--output", "json"], &input);
         let child_private = child["private_key"].as_str().unwrap();
         let child_public = child["public_key"].as_str().unwrap();
@@ -638,11 +635,8 @@ fn seed_derives_expected_seed_for_passphrase_languages_and_pipeline() {
         .unwrap()
         .derive_path(&"m/84'/0'/0'".parse().unwrap())
         .unwrap();
-    assert!(derived["private_key"] == expected_key.encode_with(Version::XPRV).unwrap().to_string());
-    assert!(
-        derived["public_key"]
-            == expected_key.public_key().encode_with(Version::XPUB).unwrap().to_string()
-    );
+    assert!(derived["private_key"] == expected_key.encode(Version::XPRV).unwrap());
+    assert!(derived["public_key"] == expected_key.public_key().encode(Version::XPUB).unwrap());
 
     // Ambiguous Chinese and ideographic-space Japanese mnemonics.
     let chinese = "的 的 的 的 的 的 的 的 的 的 的 在";

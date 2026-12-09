@@ -2,8 +2,8 @@
 
 use arbitrary::Arbitrary;
 use bip0032::{
-    ChildNumber, DerivationPath, ExtendedKeyPayload, ExtendedPrivateKey, ExtendedPublicKey,
-    KnownVersion, Version, curve::secp256k1::*,
+    ChildNumber, DerivationPath, ExtendedPrivateKey, ExtendedPublicKey, KnownVersion, Version,
+    curve::secp256k1::*,
 };
 use libfuzzer_sys::fuzz_target;
 
@@ -163,30 +163,20 @@ fuzz_target!(|input: Input<'_>| {
     let version = pick_version(input.version_selector, want_private);
 
     let encoded = if want_private {
-        derived.encode_with(version).unwrap().to_string()
+        let encoded = derived.encode(version).unwrap();
+        let (key, decoded_version) = ExtendedPrivateKey::<Secp256k1>::decode(&encoded).unwrap();
+        assert_eq!(decoded_version, version);
+        assert!(decoded_version.is_private());
+        assert_eq!(key.encode(decoded_version).unwrap(), encoded);
+        encoded
     } else {
-        derived.public_key().encode_with(version).unwrap().to_string()
+        let encoded = derived.public_key().encode(version).unwrap();
+        let (key, decoded_version) = ExtendedPublicKey::<Secp256k1>::decode(&encoded).unwrap();
+        assert_eq!(decoded_version, version);
+        assert!(decoded_version.is_public());
+        assert_eq!(key.encode(decoded_version).unwrap(), encoded);
+        encoded
     };
-
-    let payload = encoded.parse::<ExtendedKeyPayload>().unwrap();
-    let payload_version = payload.version();
-    let encoded2 = payload.to_string();
-    let payload2 = encoded2.parse::<ExtendedKeyPayload>().unwrap();
-    assert_eq!(payload2.version(), payload_version);
-
-    if payload2.version().is_private() {
-        if let Ok(key) = ExtendedPrivateKey::<Secp256k1>::try_from(payload2) {
-            let encoded_key = key.encode_with(version).unwrap().to_string();
-            let payload3 = encoded_key.parse::<ExtendedKeyPayload>().unwrap();
-            assert!(payload3.version().is_private());
-        }
-    } else if payload2.version().is_public() {
-        if let Ok(key) = ExtendedPublicKey::<Secp256k1>::try_from(payload2) {
-            let encoded_key = key.encode_with(version).unwrap().to_string();
-            let payload3 = encoded_key.parse::<ExtendedKeyPayload>().unwrap();
-            assert!(payload3.version().is_public());
-        }
-    }
 
     let ops = (input.mutate_ops as usize).min(8);
 
@@ -194,13 +184,15 @@ fuzz_target!(|input: Input<'_>| {
         if let Some(mut payload_bytes) = decode_payload(&encoded) {
             mutate_payload_bytes(&mut payload_bytes, input.mutate_bytes, ops);
             if let Some(mutated) = encode_payload(&payload_bytes) {
-                let _ = mutated.parse::<ExtendedKeyPayload>();
+                let _ = ExtendedPrivateKey::<Secp256k1>::decode(&mutated);
+                let _ = ExtendedPublicKey::<Secp256k1>::decode(&mutated);
             }
         }
     }
 
     if input.mutate_encoded {
         let mutated = mutate_base58(encoded, input.mutate_bytes, ops);
-        let _ = mutated.parse::<ExtendedKeyPayload>();
+        let _ = ExtendedPrivateKey::<Secp256k1>::decode(&mutated);
+        let _ = ExtendedPublicKey::<Secp256k1>::decode(&mutated);
     }
 });

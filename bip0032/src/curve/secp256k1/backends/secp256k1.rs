@@ -1,5 +1,4 @@
 use secp256k1::{PublicKey, Scalar, SecretKey};
-use zeroize::Zeroizing;
 
 use crate::curve::{
     CurveError, CurvePrivateKey, CurvePublicKey, TweakableKey, secp256k1::Secp256k1Backend,
@@ -61,8 +60,8 @@ impl CurvePrivateKey for SecretKey {
         SecretKey::from_secret_bytes(*bytes).map_err(CurveError::new)
     }
 
-    fn to_bytes(&self) -> Zeroizing<Self::Bytes> {
-        Zeroizing::new(self.to_secret_bytes())
+    fn to_bytes(&self) -> Self::Bytes {
+        self.to_secret_bytes()
     }
 
     fn to_public(&self) -> Self::PublicKey {

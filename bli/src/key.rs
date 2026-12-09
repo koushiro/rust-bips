@@ -1,7 +1,7 @@
 use anyhow::{Result, anyhow, ensure};
 use bip0032::{
-    ChildNumber, DerivationPath, ExtendedKeyPayload, ExtendedPrivateKey, ExtendedPublicKey,
-    KnownVersion, Version,
+    ChildNumber, DerivationPath, ErrorKind, ExtendedPrivateKey, ExtendedPublicKey, KnownVersion,
+    Version,
     curve::secp256k1::{K256Backend, Secp256k1Curve},
 };
 use clap::ValueEnum;
@@ -36,18 +36,15 @@ pub enum Key {
 
 impl Key {
     pub fn parse(input: &str) -> Result<Self> {
-        let payload = input
-            .parse::<ExtendedKeyPayload>()
-            .map_err(|_| anyhow!("invalid extended key encoding, checksum, or metadata"))?;
-        let version = payload.version();
-        if version.is_private() {
-            PrivateKey::try_from(payload)
-                .map(|key| Self::Private(key, version))
-                .map_err(|_| anyhow!("invalid extended private key data"))
-        } else {
-            PublicKey::try_from(payload)
-                .map(|key| Self::Public(key, version))
-                .map_err(|_| anyhow!("invalid extended public key data"))
+        match PrivateKey::decode(input) {
+            Ok((key, version)) => Ok(Self::Private(key, version)),
+            Err(err) if err.kind() == ErrorKind::InvalidVersion => PublicKey::decode(input)
+                .map(|(key, version)| Self::Public(key, version))
+                .map_err(|_| anyhow!("invalid extended public key data")),
+            Err(err) if err.kind() == ErrorKind::InvalidKeyData => {
+                Err(anyhow!("invalid extended private key data"))
+            },
+            Err(_) => Err(anyhow!("invalid extended key encoding, checksum, or metadata")),
         }
     }
 
@@ -128,23 +125,19 @@ impl Key {
                     .public;
 
                 let private = key
-                    .encode_with(*version)
+                    .encode(*version)
                     .map_err(|_| anyhow!("could not encode the private key"))?;
                 let public = key
                     .public_key()
-                    .encode_with(public_version)
+                    .encode(public_version)
                     .map_err(|_| anyhow!("could not encode the public key"))?;
 
-                Ok(EncodedKeys {
-                    private: Some(Zeroizing::new(private.to_string())),
-                    public: public.to_string(),
-                })
+                Ok(EncodedKeys { private: Some(Zeroizing::new(private)), public })
             },
             Self::Public(key, version) => {
-                let public = key
-                    .encode_with(*version)
-                    .map_err(|_| anyhow!("could not encode the public key"))?;
-                Ok(EncodedKeys { private: None, public: public.to_string() })
+                let public =
+                    key.encode(*version).map_err(|_| anyhow!("could not encode the public key"))?;
+                Ok(EncodedKeys { private: None, public })
             },
         }
     }

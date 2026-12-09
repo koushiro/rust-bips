@@ -60,7 +60,7 @@ struct ErrorInner {
 
 impl Error {
     /// Creates a new error with the given kind and message.
-    pub fn new(kind: ErrorKind, message: impl Into<Cow<'static, str>>) -> Self {
+    pub(crate) fn new(kind: ErrorKind, message: impl Into<Cow<'static, str>>) -> Self {
         Self(Box::new(ErrorInner {
             kind,
             message: message.into(),
@@ -85,13 +85,13 @@ impl Error {
     }
 
     /// Adds a context entry to the error.
-    pub fn with_context(mut self, key: &'static str, value: impl ToString) -> Self {
+    pub(crate) fn with_context(mut self, key: &'static str, value: impl ToString) -> Self {
         self.0.context.push((key, value.to_string()));
         self
     }
 
     /// Attaches a source error.
-    pub fn set_source(mut self, source: impl Into<ErrorSource>) -> Self {
+    pub(crate) fn set_source(mut self, source: impl Into<ErrorSource>) -> Self {
         debug_assert!(self.0.source.is_none(), "source already set");
         self.0.source = Some(source.into());
         self

@@ -14,9 +14,10 @@ mod path;
 mod xkey;
 
 #[cfg(feature = "slip10")]
+#[cfg_attr(docsrs, doc(cfg(feature = "slip10")))]
 pub use self::xkey::slip10;
 pub use self::{
     error::*,
     path::{ChildNumber, DerivationPath, HardenedChildNumber, HardenedDerivationPath},
-    xkey::{ExtendedKeyPayload, ExtendedPrivateKey, ExtendedPublicKey, KnownVersion, Version},
+    xkey::{ExtendedPrivateKey, ExtendedPublicKey, KnownVersion, Version},
 };
