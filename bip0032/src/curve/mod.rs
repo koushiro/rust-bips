@@ -2,8 +2,6 @@
 
 use core::error::Error;
 
-use zeroize::{Zeroize, Zeroizing};
-
 /// Curve parameters for HD derivation.
 pub trait Curve {
     /// HMAC key for master key derivation.
@@ -36,13 +34,13 @@ pub trait CurvePrivateKey: Clone {
     /// Corresponding public key type.
     type PublicKey: CurvePublicKey<Error = Self::Error>;
     /// Serialized key representation.
-    type Bytes: AsRef<[u8]> + Clone + Zeroize;
+    type Bytes: AsRef<[u8]> + Clone;
 
     /// Parses a private key from bytes.
     fn from_bytes(bytes: &Self::Bytes) -> Result<Self, Self::Error>;
 
-    /// Serializes a private key to zeroizing bytes.
-    fn to_bytes(&self) -> Zeroizing<Self::Bytes>;
+    /// Serializes a private key to bytes.
+    fn to_bytes(&self) -> Self::Bytes;
 
     /// Returns the corresponding public key.
     fn to_public(&self) -> Self::PublicKey;
@@ -78,10 +76,13 @@ mod slip10;
 
 pub use self::error::CurveError;
 #[cfg(feature = "slip10")]
+#[cfg_attr(docsrs, doc(cfg(feature = "slip10")))]
 pub use self::slip10::*;
 
 #[cfg(feature = "slip10")]
+#[cfg_attr(docsrs, doc(cfg(feature = "slip10")))]
 pub mod ed25519;
 #[cfg(feature = "slip10")]
+#[cfg_attr(docsrs, doc(cfg(feature = "slip10")))]
 pub mod nist256p1;
 pub mod secp256k1;

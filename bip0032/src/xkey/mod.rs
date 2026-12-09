@@ -3,9 +3,10 @@
 mod core;
 mod payload;
 #[cfg(feature = "slip10")]
+#[cfg_attr(docsrs, doc(cfg(feature = "slip10")))]
 pub mod slip10;
 
 pub use self::{
     core::{ExtendedPrivateKey, ExtendedPublicKey},
-    payload::{ExtendedKeyPayload, KnownVersion, Version},
+    payload::{KnownVersion, Version},
 };

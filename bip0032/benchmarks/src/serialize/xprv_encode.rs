@@ -76,7 +76,7 @@ fn bench_bip0032(group: &mut BenchmarkGroup<'_>) {
                     <ExtendedPrivateKey<Secp256k1Curve<B>>>::new(&seed).unwrap()
                 },
                 |xprv| {
-                    let encoded = xprv.encode_with_unchecked(Version::XPRV).to_string();
+                    let encoded = xprv.encode(Version::XPRV).unwrap();
                     black_box(encoded);
                 },
                 BatchSize::SmallInput,

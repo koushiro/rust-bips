@@ -2,8 +2,8 @@
 
 use arbitrary::Arbitrary;
 use bip0032::{
-    ChildNumber, DerivationPath, ExtendedKeyPayload, ExtendedPrivateKey, ExtendedPublicKey,
-    KnownVersion, curve::secp256k1::*,
+    ChildNumber, DerivationPath, ExtendedPrivateKey, ExtendedPublicKey, KnownVersion,
+    curve::secp256k1::*,
 };
 use libfuzzer_sys::fuzz_target;
 
@@ -46,19 +46,19 @@ fn build_path(bytes: &[u8], max_children: usize) -> (DerivationPath, bool) {
 type Secp256k1 = Secp256k1Curve<K256Backend>;
 
 fn roundtrip_xprv(key: &ExtendedPrivateKey<Secp256k1>) -> String {
-    let encoded = key.encode_with(KnownVersion::Xprv.into_version()).unwrap().to_string();
-    let payload = encoded.parse::<ExtendedKeyPayload>().unwrap();
-    let decoded = ExtendedPrivateKey::<Secp256k1>::try_from(payload).unwrap();
-    let encoded2 = decoded.encode_with(KnownVersion::Xprv.into_version()).unwrap().to_string();
+    let encoded = key.encode(KnownVersion::Xprv.into_version()).unwrap();
+    let (decoded, version) = ExtendedPrivateKey::<Secp256k1>::decode(&encoded).unwrap();
+    assert_eq!(version, KnownVersion::Xprv.into_version());
+    let encoded2 = decoded.encode(version).unwrap();
     assert_eq!(encoded2, encoded);
     encoded
 }
 
 fn roundtrip_xpub(key: &ExtendedPublicKey<Secp256k1>) -> String {
-    let encoded = key.encode_with(KnownVersion::Xpub.into_version()).unwrap().to_string();
-    let payload = encoded.parse::<ExtendedKeyPayload>().unwrap();
-    let decoded = ExtendedPublicKey::<Secp256k1>::try_from(payload).unwrap();
-    let encoded2 = decoded.encode_with(KnownVersion::Xpub.into_version()).unwrap().to_string();
+    let encoded = key.encode(KnownVersion::Xpub.into_version()).unwrap();
+    let (decoded, version) = ExtendedPublicKey::<Secp256k1>::decode(&encoded).unwrap();
+    assert_eq!(version, KnownVersion::Xpub.into_version());
+    let encoded2 = decoded.encode(version).unwrap();
     assert_eq!(encoded2, encoded);
     encoded
 }
@@ -100,8 +100,8 @@ fuzz_target!(|input: Input<'_>| {
         assert!(master.public_key().derive_path(&path).is_err());
     }
 
-    let xprv_payload = xprv.parse::<ExtendedKeyPayload>().unwrap();
-    assert!(xprv_payload.version().is_private());
-    let xpub_payload = xpub.parse::<ExtendedKeyPayload>().unwrap();
-    assert!(xpub_payload.version().is_public());
+    let (_, xprv_version) = ExtendedPrivateKey::<Secp256k1>::decode(&xprv).unwrap();
+    assert!(xprv_version.is_private());
+    let (_, xpub_version) = ExtendedPublicKey::<Secp256k1>::decode(&xpub).unwrap();
+    assert!(xpub_version.is_public());
 });

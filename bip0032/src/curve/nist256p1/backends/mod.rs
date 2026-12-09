@@ -14,4 +14,5 @@ pub trait Nist256p1Backend {
 mod p256;
 
 #[cfg(feature = "p256")]
+#[cfg_attr(docsrs, doc(cfg(feature = "p256")))]
 pub use self::p256::P256Backend;

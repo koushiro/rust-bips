@@ -85,8 +85,7 @@ fn bench_bip0032(group: &mut BenchmarkGroup<'_>) {
                     xprv.public_key()
                 },
                 |xpub| {
-                    let version = Version::XPUB;
-                    let encoded = xpub.encode_with_unchecked(version).to_string();
+                    let encoded = xpub.encode(Version::XPUB).unwrap();
                     black_box(encoded);
                 },
                 BatchSize::SmallInput,

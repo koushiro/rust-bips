@@ -1,7 +1,10 @@
 //! Extended key payload serialization and deserialization.
 
 #[cfg(not(feature = "std"))]
-use alloc::{format, string::ToString};
+use alloc::{
+    format,
+    string::{String, ToString},
+};
 
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
@@ -15,12 +18,12 @@ use crate::{
 };
 
 /// Base58Check-encoded extended key payload plus version metadata.
-pub struct ExtendedKeyPayload {
+pub(crate) struct ExtendedKeyPayload {
     /// 4 bytes: the version bytes.
     pub(crate) version: Version,
     /// 41 bytes: the metadata for extended key (depth, parent link, and chain code).
     pub(crate) meta: ExtendedKeyMetadata,
-    /// 33 bytes: the extended public/private key data
+    /// 33 bytes: the extended public/private key data.
     pub(crate) key_data: [u8; 33],
 }
 
@@ -33,11 +36,6 @@ impl Drop for ExtendedKeyPayload {
 impl ZeroizeOnDrop for ExtendedKeyPayload {}
 
 impl ExtendedKeyPayload {
-    /// Returns the version bytes.
-    pub const fn version(&self) -> Version {
-        self.version
-    }
-
     /// Length of a serialized extended key payload (without Base58Check).
     const KEY_PAYLOAD_LENGTH: usize = 78;
     /// Base58Check adds 4 checksum bytes, so decode needs 82 bytes and encode needs the
@@ -46,33 +44,20 @@ impl ExtendedKeyPayload {
     const MAX_KEY_PAYLOAD_STRING_LENGTH: usize =
         Self::KEY_PAYLOAD_WITH_CHECKSUM_LENGTH + Self::KEY_PAYLOAD_WITH_CHECKSUM_LENGTH.div_ceil(2);
 
-    /// Serializes this key into a 78-byte payload.
-    fn serialize(&self) -> Zeroizing<[u8; Self::KEY_PAYLOAD_LENGTH]> {
-        let mut out = Zeroizing::new([0u8; Self::KEY_PAYLOAD_LENGTH]);
-        out[..4].copy_from_slice(&self.version.to_bytes());
-        out[4] = self.meta.depth;
-        out[5..9].copy_from_slice(&self.meta.parent_fingerprint);
-        out[9..13].copy_from_slice(&self.meta.child_number.to_bytes());
-        out[13..45].copy_from_slice(&self.meta.chain_code);
-        out[45..78].copy_from_slice(&self.key_data);
-        out
-    }
-}
+    /// Encodes extended key fields into a Base58Check string.
+    pub(crate) fn encode(
+        version: Version,
+        meta: &ExtendedKeyMetadata,
+        key_data: &[u8; 33],
+    ) -> String {
+        let mut serialized = Zeroizing::new([0u8; Self::KEY_PAYLOAD_LENGTH]);
+        serialized[..4].copy_from_slice(&version.to_bytes());
+        serialized[4] = meta.depth;
+        serialized[5..9].copy_from_slice(&meta.parent_fingerprint);
+        serialized[9..13].copy_from_slice(&meta.child_number.to_bytes());
+        serialized[13..45].copy_from_slice(&meta.chain_code);
+        serialized[45..78].copy_from_slice(key_data);
 
-impl core::fmt::Debug for ExtendedKeyPayload {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ExtendedKeyPayload")
-            .field("version", &self.version)
-            .field("depth", &self.meta.depth)
-            .field("parent_fingerprint", &self.meta.parent_fingerprint)
-            .field("child_number", &self.meta.child_number)
-            .finish_non_exhaustive()
-    }
-}
-
-impl core::fmt::Display for ExtendedKeyPayload {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let serialized = self.serialize();
         let mut encoded = Zeroizing::new([0u8; Self::MAX_KEY_PAYLOAD_STRING_LENGTH]);
         let len = bs58::encode(&serialized[..])
             .with_check()
@@ -80,14 +65,11 @@ impl core::fmt::Display for ExtendedKeyPayload {
             .expect("base58 encoding should fit the fixed buffer");
         let encoded_str =
             core::str::from_utf8(&encoded[..len]).expect("base58 output must be valid UTF-8");
-        f.write_str(encoded_str)
+        String::from(encoded_str)
     }
-}
 
-impl core::str::FromStr for ExtendedKeyPayload {
-    type Err = Error;
-
-    fn from_str(encoded: &str) -> Result<Self> {
+    /// Decodes a Base58Check-encoded extended key payload.
+    pub(crate) fn decode(encoded: &str) -> Result<Self> {
         if encoded.len() > Self::MAX_KEY_PAYLOAD_STRING_LENGTH {
             return Err(Error::new(ErrorKind::InvalidPayload, "invalid base58check length")
                 .with_context("encoded_len", encoded.len())
@@ -120,7 +102,7 @@ impl core::str::FromStr for ExtendedKeyPayload {
     }
 }
 
-pub(crate) fn parse_payload(data: &[u8]) -> Result<ExtendedKeyPayload> {
+fn parse_payload(data: &[u8]) -> Result<ExtendedKeyPayload> {
     if data.len() != ExtendedKeyPayload::KEY_PAYLOAD_LENGTH {
         return Err(Error::new(ErrorKind::InvalidPayload, "invalid extended key length")
             .with_context("decoded_len", data.len())

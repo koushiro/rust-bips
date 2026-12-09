@@ -22,6 +22,7 @@ readme = "README.md"
 documentation = "https://docs.rs/bip0032"
 keywords = ["bip32", "slip10", "bitcoin", "crypto"]
 categories = ["cryptography", "no-std"]
+exclude = ["AGENTS.md", "CLAUDE.md", "justfile"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -73,7 +74,7 @@ p256 = { version = "0.14", default-features = false, optional = true }
 # ed25519 libraries (SLIP-0010 extension)
 ###############################################################################
 # https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek
-ed25519-dalek = { version = "3.0.0", default-features = false, optional = true }
+ed25519-dalek = { version = "3.0", default-features = false, optional = true }
 
 [dev-dependencies]
 const-hex = "1.12.0"

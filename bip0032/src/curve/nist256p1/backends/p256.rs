@@ -50,8 +50,8 @@ impl CurvePrivateKey for SecretKey {
         SecretKey::from_slice(bytes).map_err(CurveError::new)
     }
 
-    fn to_bytes(&self) -> Zeroizing<Self::Bytes> {
-        Zeroizing::new(self.to_bytes().into())
+    fn to_bytes(&self) -> Self::Bytes {
+        self.to_bytes().into()
     }
 
     fn to_public(&self) -> Self::PublicKey {

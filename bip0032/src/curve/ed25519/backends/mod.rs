@@ -14,4 +14,5 @@ pub trait Ed25519Backend {
 mod ed25519_dalek;
 
 #[cfg(feature = "ed25519-dalek")]
+#[cfg_attr(docsrs, doc(cfg(feature = "ed25519-dalek")))]
 pub use self::ed25519_dalek::Ed25519DalekBackend;

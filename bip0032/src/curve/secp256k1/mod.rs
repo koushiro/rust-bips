@@ -20,4 +20,5 @@ impl<B: Secp256k1Backend> Curve for Secp256k1Curve<B> {
 impl<B: Secp256k1Backend> Bip32Curve for Secp256k1Curve<B> {}
 
 #[cfg(feature = "slip10")]
+#[cfg_attr(docsrs, doc(cfg(feature = "slip10")))]
 impl<B: Secp256k1Backend> Slip10Curve for Secp256k1Curve<B> {}

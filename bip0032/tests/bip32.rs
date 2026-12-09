@@ -1,8 +1,8 @@
 #![cfg(any(feature = "k256", feature = "secp256k1"))]
 
 use bip0032::{
-    ChildNumber, DerivationPath, ErrorKind, ExtendedKeyPayload, ExtendedPrivateKey,
-    ExtendedPublicKey, KnownVersion, Version,
+    ChildNumber, DerivationPath, ErrorKind, ExtendedPrivateKey, ExtendedPublicKey, KnownVersion,
+    Version,
     curve::{CurvePrivateKey, CurvePublicKey, TweakableKey, secp256k1::*},
 };
 
@@ -28,17 +28,19 @@ fn run_case<B: Secp256k1Backend>(case: &Case) {
     let public = derived.public_key();
     assert_eq!(public.depth(), derived.depth());
     assert_eq!(public.child_number(), derived.child_number());
-    let decoded = case.xpub.parse::<ExtendedPublicKey<Curve<B>>>().unwrap();
+    let (decoded, version) = ExtendedPublicKey::<Curve<B>>::decode(case.xpub).unwrap();
+    assert_eq!(version, Version::XPUB);
     assert_eq!(decoded.depth(), derived.depth());
     assert_eq!(decoded.child_number(), derived.child_number());
 
-    let xpub = derived
-        .public_key()
-        .encode_with(KnownVersion::Xpub.into_version())
-        .unwrap()
-        .to_string();
+    let (decoded_prv, prv_version) = ExtendedPrivateKey::<Curve<B>>::decode(case.xprv).unwrap();
+    assert_eq!(prv_version, Version::XPRV);
+    assert_eq!(decoded_prv.depth(), derived.depth());
+    assert_eq!(decoded_prv.child_number(), derived.child_number());
+
+    let xpub = derived.public_key().encode(KnownVersion::Xpub.into_version()).unwrap();
     assert_eq!(xpub, case.xpub);
-    let xprv = derived.encode_with(KnownVersion::Xprv.into_version()).unwrap().to_string();
+    let xprv = derived.encode(KnownVersion::Xprv.into_version()).unwrap();
     assert_eq!(xprv, case.xprv);
 }
 
@@ -191,23 +193,13 @@ fn test_vector_4() {
 
 fn assert_invalid_xpub<B: Secp256k1Backend>(keys: &[&str]) {
     for &key in keys {
-        let parsed = key.parse::<ExtendedKeyPayload>();
-        let is_invalid = match parsed {
-            Ok(parsed) => ExtendedPublicKey::<Curve<B>>::try_from(parsed).is_err(),
-            Err(_) => true,
-        };
-        assert!(is_invalid);
+        assert!(ExtendedPublicKey::<Curve<B>>::decode(key).is_err());
     }
 }
 
 fn assert_invalid_xprv<B: Secp256k1Backend>(keys: &[&str]) {
     for &key in keys {
-        let parsed = key.parse::<ExtendedKeyPayload>();
-        let is_invalid = match parsed {
-            Ok(parsed) => ExtendedPrivateKey::<Curve<B>>::try_from(parsed).is_err(),
-            Err(_) => true,
-        };
-        assert!(is_invalid);
+        assert!(ExtendedPrivateKey::<Curve<B>>::decode(key).is_err());
     }
 }
 
@@ -286,8 +278,8 @@ fn assert_derive_path_matches_derive_child<B: Secp256k1Backend>() {
         assert_eq!(via_path.chain_code(), via_steps.chain_code());
         assert_eq!(via_path.to_bytes().as_ref(), via_steps.to_bytes().as_ref());
         assert_eq!(
-            via_path.encode_with(Version::XPRV).unwrap().to_string(),
-            via_steps.encode_with(Version::XPRV).unwrap().to_string(),
+            via_path.encode(Version::XPRV).unwrap(),
+            via_steps.encode(Version::XPRV).unwrap(),
         );
     }
 }
@@ -307,8 +299,8 @@ fn assert_public_derivation_matches_private<B: Secp256k1Backend>() {
     assert_eq!(pub_child.chain_code(), priv_child_pub.chain_code());
     assert_eq!(pub_child.to_bytes(), priv_child_pub.to_bytes());
     assert_eq!(
-        pub_child.encode_with(Version::XPUB).unwrap().to_string(),
-        priv_child_pub.encode_with(Version::XPUB).unwrap().to_string(),
+        pub_child.encode(Version::XPUB).unwrap(),
+        priv_child_pub.encode(Version::XPUB).unwrap(),
     );
 }
 
@@ -387,10 +379,30 @@ fn test_zero_tweak() {
     assert_zero_tweak::<Secp256k1FfiBackend>();
 }
 
+fn assert_fingerprint<B: Secp256k1Backend>() {
+    let seed = const_hex::decode("000102030405060708090a0b0c0d0e0f").unwrap();
+    let master = ExtendedPrivateKey::<Curve<B>>::new(&seed).unwrap();
+    let child = master.derive_child(ChildNumber::new(0, true).unwrap()).unwrap();
+
+    // BIP-0032 test vector 1 master fingerprint (parent fingerprint of m/0H).
+    let master_fp = master.public_key().fingerprint();
+    assert_eq!(master_fp, [0x34, 0x42, 0x19, 0x3e]);
+    assert_eq!(child.parent_fingerprint(), master_fp);
+    assert_eq!(child.public_key().parent_fingerprint(), master_fp);
+}
+
 #[test]
 fn test_seed_length_bounds() {
     #[cfg(feature = "k256")]
     assert_seed_length_bounds::<K256Backend>();
     #[cfg(feature = "secp256k1")]
     assert_seed_length_bounds::<Secp256k1FfiBackend>();
+}
+
+#[test]
+fn test_fingerprint() {
+    #[cfg(feature = "k256")]
+    assert_fingerprint::<K256Backend>();
+    #[cfg(feature = "secp256k1")]
+    assert_fingerprint::<Secp256k1FfiBackend>();
 }

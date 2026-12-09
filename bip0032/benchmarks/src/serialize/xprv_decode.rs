@@ -69,7 +69,7 @@ fn bench_bip32(group: &mut BenchmarkGroup<'_>) {
 }
 
 fn bench_bip0032(group: &mut BenchmarkGroup<'_>) {
-    use bip0032::{ExtendedKeyPayload, ExtendedPrivateKey, Version, curve::secp256k1::*};
+    use bip0032::{ExtendedPrivateKey, Version, curve::secp256k1::*};
 
     fn bench_impl<B: Secp256k1Backend>(group: &mut BenchmarkGroup<'_>, name: &str) {
         group.bench_function(format!("bip0032 ({name})"), |b| {
@@ -77,12 +77,10 @@ fn bench_bip0032(group: &mut BenchmarkGroup<'_>) {
                 || {
                     let seed = random_seed();
                     let xprv = <ExtendedPrivateKey<Secp256k1Curve<B>>>::new(&seed).unwrap();
-                    let version = Version::XPRV;
-                    xprv.encode_with_unchecked(version).to_string()
+                    xprv.encode(Version::XPRV).unwrap()
                 },
                 |encoded| {
-                    let payload = encoded.parse::<ExtendedKeyPayload>().unwrap();
-                    let xprv = ExtendedPrivateKey::<Secp256k1Curve<B>>::try_from(payload).unwrap();
+                    let xprv = encoded.parse::<ExtendedPrivateKey<Secp256k1Curve<B>>>().unwrap();
                     black_box(xprv);
                 },
                 BatchSize::SmallInput,
