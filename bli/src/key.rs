@@ -135,9 +135,8 @@ impl Key {
                 Ok(EncodedKeys { private: Some(Zeroizing::new(private)), public })
             },
             Self::Public(key, version) => {
-                let public = key
-                    .encode(*version)
-                    .map_err(|_| anyhow!("could not encode the public key"))?;
+                let public =
+                    key.encode(*version).map_err(|_| anyhow!("could not encode the public key"))?;
                 Ok(EncodedKeys { private: None, public })
             },
         }
