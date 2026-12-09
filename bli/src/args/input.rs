@@ -22,6 +22,13 @@ pub struct Input {
 }
 
 impl Input {
+    pub fn uses_stdin(&self) -> bool {
+        match &self.input {
+            Some(path) => path == Path::new("-"),
+            None => !io::stdin().is_terminal(),
+        }
+    }
+
     pub fn read(&self, message: &str) -> Result<Zeroizing<String>> {
         match &self.input {
             Some(path) => read_file(path),

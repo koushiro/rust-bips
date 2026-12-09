@@ -23,6 +23,7 @@ struct Cli {
 fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Command::Generate(cmd) => cmd.run(),
+        Command::Seed(cmd) => cmd.run(),
         Command::Inspect(cmd) => cmd.run(),
         Command::Derive(cmd) => cmd.run(),
     }

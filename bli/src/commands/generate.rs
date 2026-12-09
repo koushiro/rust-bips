@@ -110,9 +110,7 @@ impl Generate {
 
 #[cfg(test)]
 mod tests {
-    use zeroize::Zeroizing;
-
-    use super::Passphrase;
+    use super::*;
 
     #[test]
     fn passphrase_prompt_checks_confirmation_match() {
@@ -125,10 +123,10 @@ mod tests {
         assert_eq!(value.as_str(), "secret");
 
         let mut mismatched = ["secret", "different"].into_iter();
-        let err = prompt
-            .read_with(|_| Ok(Zeroizing::new(mismatched.next().unwrap().to_owned())))
-            .expect_err("mismatched passphrases should fail");
-        assert!(err.to_string().contains("passphrases do not match"));
+        match prompt.read_with(|_| Ok(Zeroizing::new(mismatched.next().unwrap().to_owned()))) {
+            Ok(_) => panic!("mismatched passphrases should fail"),
+            Err(err) => assert!(err.to_string().contains("passphrases do not match")),
+        }
     }
 
     #[test]

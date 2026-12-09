@@ -99,7 +99,7 @@ fn check_generated(value: &Value, language: BuiltInLanguage, words: usize, passp
 fn help_aliases_and_version() {
     let assertion = bli().arg("--help").assert().success().stderr("");
     let help = std::str::from_utf8(&assertion.get_output().stdout).unwrap();
-    for word in ["generate", "gen", "inspect", "info", "derive"] {
+    for word in ["generate", "gen", "seed", "inspect", "info", "derive"] {
         assert!(help.contains(word));
     }
     bli()
@@ -118,7 +118,7 @@ fn output_is_scoped_to_each_subcommand() {
     let root_help = std::str::from_utf8(&root_help.get_output().stdout).unwrap();
     assert!(!root_help.contains("--output"));
 
-    for command in ["generate", "gen", "inspect", "info", "derive"] {
+    for command in ["generate", "gen", "seed", "inspect", "info", "derive"] {
         let help = bli().args([command, "--help"]).assert().success().stderr("");
         let help = std::str::from_utf8(&help.get_output().stdout).unwrap();
         assert!(help.contains("-o, --output"));
@@ -134,6 +134,8 @@ fn invalid_arguments_are_usage_errors() {
         vec!["generate", "--words", "13"],
         vec!["generate", "--lang", "unknown"],
         vec!["generate", "--passphrase-prompt", "--passphrase-file", "-"],
+        vec!["seed", "--lang", "unknown"],
+        vec!["seed", "--passphrase-prompt", "--passphrase-file", "-"],
         vec!["derive"],
         vec!["derive", "--path", "m//1"],
         vec!["derive", "--path", "m/2147483648"],
@@ -159,6 +161,16 @@ fn runtime_usage_errors_keep_their_exit_code_and_single_prefix() {
                 vec!["inspect", "--lang", "english"],
                 ROOT_PUBLIC,
                 "--lang only applies to mnemonic input",
+            ),
+            (
+                vec!["seed", "--passphrase-file", "-"],
+                MNEMONIC,
+                "cannot read both mnemonic and passphrase from stdin",
+            ),
+            (
+                vec!["seed", "--input", "-", "--passphrase-file", "-"],
+                MNEMONIC,
+                "cannot read both mnemonic and passphrase from stdin",
             ),
         ] {
             let mut args = args;
@@ -245,7 +257,13 @@ fn text_generation_has_labeled_outputs_without_passphrase() {
 
 #[test]
 fn text_output_layout_is_stable() {
+    let expected_seed = const_hex::encode_prefixed(
+        AnyMnemonic::from_phrase(BuiltInLanguage::English, MNEMONIC)
+            .unwrap()
+            .to_seed(""),
+    );
     let cases = [
+        (vec!["seed"], MNEMONIC, format!("{expected_seed}\n")),
         (vec!["inspect"], MNEMONIC, "Valid mnemonic\nwords: 12\nlanguages: english\n".to_owned()),
         (
             vec!["inspect"],
@@ -566,4 +584,117 @@ fn input_files_stdin_and_invalid_io() {
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8(output.stderr).unwrap().contains("UTF-8"));
+}
+
+#[test]
+fn seed_derives_expected_seed_for_passphrase_languages_and_pipeline() {
+    type Key = ExtendedPrivateKey<Secp256k1Curve<K256Backend>>;
+
+    let mnemonic = AnyMnemonic::from_phrase(BuiltInLanguage::English, MNEMONIC).unwrap();
+    let expected_empty = const_hex::encode_prefixed(mnemonic.to_seed(""));
+    let expected_trezor = const_hex::encode_prefixed(mnemonic.to_seed("  TREZOR  "));
+
+    let json_empty = success(&["seed", "--output", "json"], MNEMONIC);
+    assert_eq!(json_empty.as_object().unwrap().len(), 1);
+    assert!(json_empty["seed"] == expected_empty);
+    assert!(!json_empty.to_string().contains(MNEMONIC));
+
+    let mnemonic_file = InputFile::new(format!("{MNEMONIC}\n").as_bytes());
+    let passphrase_file = InputFile::new(b"  TREZOR  \r\n");
+
+    let json_from_file = success(
+        &[
+            "seed",
+            "-i",
+            mnemonic_file.path(),
+            "--passphrase-file",
+            passphrase_file.path(),
+            "-o",
+            "json",
+        ],
+        "ignored stdin",
+    );
+    assert!(json_from_file["seed"] == expected_trezor);
+    assert!(!json_from_file.to_string().contains("TREZOR"));
+
+    let json_from_stdin_passphrase = success(
+        &["seed", "-i", mnemonic_file.path(), "--passphrase-file", "-", "-o", "json"],
+        "  TREZOR  \r\n",
+    );
+    assert!(json_from_stdin_passphrase["seed"] == expected_trezor);
+
+    // Text output pipes directly into `bli derive`.
+    let seed_output = run(
+        &["seed", "-i", mnemonic_file.path(), "--passphrase-file", passphrase_file.path()],
+        b"",
+    );
+    assert!(seed_output.status.success());
+    assert!(seed_output.stderr.is_empty());
+    let seed_text = std::str::from_utf8(&seed_output.stdout).unwrap();
+    assert!(seed_text == format!("{expected_trezor}\n"));
+
+    let derived = success(&["derive", "-p", "m/84'/0'/0'", "-o", "json"], seed_text);
+    let expected_key = Key::new(&mnemonic.to_seed("  TREZOR  "))
+        .unwrap()
+        .derive_path(&"m/84'/0'/0'".parse().unwrap())
+        .unwrap();
+    assert!(derived["private_key"] == expected_key.encode_with(Version::XPRV).unwrap().to_string());
+    assert!(
+        derived["public_key"]
+            == expected_key.public_key().encode_with(Version::XPUB).unwrap().to_string()
+    );
+
+    // Ambiguous Chinese and ideographic-space Japanese mnemonics.
+    let chinese = "的 的 的 的 的 的 的 的 的 的 的 在";
+    let expected_chinese = const_hex::encode_prefixed(
+        AnyMnemonic::from_phrase(BuiltInLanguage::ChineseSimplified, chinese)
+            .unwrap()
+            .to_seed(""),
+    );
+    for args in [
+        vec!["seed", "-o", "json"],
+        vec!["seed", "-l", "chinese-simplified", "-o", "json"],
+        vec!["seed", "-l", "chinese-traditional", "-o", "json"],
+    ] {
+        let value = success(&args, chinese);
+        assert!(value["seed"] == expected_chinese);
+    }
+
+    let japanese = "そつう\u{3000}れきだい\u{3000}ほんやく\u{3000}わかす\u{3000}りくつ\u{3000}ばいか\u{3000}ろせん\u{3000}やちん\u{3000}そつう\u{3000}れきだい\u{3000}ほんやく\u{3000}わかめ";
+    let expected_japanese = const_hex::encode_prefixed(
+        AnyMnemonic::from_phrase(BuiltInLanguage::Japanese, japanese)
+            .unwrap()
+            .to_seed(""),
+    );
+    let value = success(&["seed", "-o", "json"], japanese);
+    assert!(value["seed"] == expected_japanese);
+}
+
+#[test]
+fn seed_rejects_invalid_mnemonics_without_echoing_words() {
+    failure(&["seed"], "\n", 1, "input is empty");
+    failure(&["seed"], "abandon about", 1, "12, 15");
+    failure(&["seed"], ROOT_PUBLIC, 1, "12, 15");
+
+    let invalid_checksum = ["abandon"; 12].join(" ");
+    let unknown_word = MNEMONIC.replace("about", "secret-invalid-word");
+    for format in ["text", "json"] {
+        for language in [None, Some("english")] {
+            let mut args = vec!["seed", "--output", format];
+            if let Some(language) = language {
+                args.extend(["--lang", language]);
+            }
+            failure(&args, &invalid_checksum, 1, "checksum");
+            let output = run(&args, unknown_word.as_bytes());
+            assert_eq!(output.status.code(), Some(1));
+            assert!(output.stdout.is_empty());
+            let diagnostic = String::from_utf8(output.stderr).unwrap();
+            assert!(diagnostic.contains("invalid mnemonic"));
+            if language.is_some() {
+                assert!(diagnostic.contains("unknown word"));
+            }
+            assert!(!diagnostic.contains("secret-invalid-word"));
+            assert!(!diagnostic.contains("abandon"));
+        }
+    }
 }

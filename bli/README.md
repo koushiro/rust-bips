@@ -25,6 +25,7 @@ bli --help
 | Command    | Alias  | Purpose                                                                            |
 | ---------- | ------ | ---------------------------------------------------------------------------------- |
 | `generate` | `gen`  | Generate a mnemonic, entropy, and seed                                             |
+| `seed`     | -      | Derive a BIP39 seed from an existing mnemonic                                      |
 | `inspect`  | `info` | Validate a mnemonic or extended key and display metadata                           |
 | `derive`   | -      | Derive extended keys from a hex seed, extended private key, or extended public key |
 
@@ -77,6 +78,40 @@ This example uses placeholders. Actual JSON deliberately includes the passphrase
 so the complete generation inputs are preserved. It retains the supplied Unicode
 spelling, while seed derivation applies BIP39 NFKD normalization. Text output does
 not display the passphrase.
+
+### seed
+
+```sh
+bli seed --input mnemonic.txt
+bli seed --input mnemonic.txt --passphrase-prompt
+bli seed --input mnemonic.txt --passphrase-file passphrase.txt --output json
+bli seed --input mnemonic.txt | bli derive --path "m/84'/0'/0'"
+```
+
+| Option                     | Meaning                                                          | Default      |
+| -------------------------- | ---------------------------------------------------------------- | ------------ |
+| `-i, --input <PATH>`       | Mnemonic file, or `-` for stdin; otherwise piped stdin or prompt | Stdin/Prompt |
+| `-l, --lang <LANG>`        | Limit mnemonic validation to this wordlist                       | Auto-detect  |
+| `--passphrase-prompt`      | Read a hidden passphrase twice from the terminal                 | Off          |
+| `--passphrase-file <PATH>` | Read a UTF-8 passphrase; `-` reads stdin                         | None         |
+
+The two passphrase options are mutually exclusive, and mnemonic input and
+`--passphrase-file -` cannot both read from stdin. Without a passphrase option,
+the passphrase is empty; `seed` never prompts implicitly for a passphrase.
+
+Without `--lang`, all built-in wordlists are checked. Because BIP39 seed
+derivation operates on the NFKD-normalized phrase rather than wordlist indices,
+a mnemonic valid in multiple languages produces the same 64-byte seed.
+
+Text output prints the bare `0x`-prefixed lowercase hex seed so it can be piped
+directly into `bli derive`. JSON has a single field and does not echo the input
+mnemonic or passphrase:
+
+```json
+{
+  "seed": "0x<128 lowercase hex digits>"
+}
+```
 
 ### inspect
 
@@ -169,8 +204,8 @@ instead of `null`.
 - Exit status: `0` for success, `1` for invalid content, I/O, or runtime failure,
   and `2` for incorrect command usage. A closed output pipe is treated as success.
 
-Generated output and derived private keys are secret material. JSON generation
-includes the actual passphrase by design, not a redacted value. Protect the entire
+Generated output, derived seeds, and derived private keys are secret material.
+JSON generation includes the actual passphrase by design, not a redacted value. Protect the entire
 output as a wallet backup; avoid CI logs, shell tracing, and shared terminals.
 Input is passed through files, stdin, or hidden prompts rather than command-line
 secret values. Owned secret buffers use best-effort zeroization; this does not
