@@ -18,11 +18,19 @@ pub enum Language {
 }
 
 impl Language {
-    pub fn name(self) -> String {
-        self.to_possible_value()
-            .expect("all languages have a name")
-            .get_name()
-            .to_owned()
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::English => "english",
+            Self::ChineseSimplified => "chinese-simplified",
+            Self::ChineseTraditional => "chinese-traditional",
+            Self::Czech => "czech",
+            Self::French => "french",
+            Self::Italian => "italian",
+            Self::Japanese => "japanese",
+            Self::Korean => "korean",
+            Self::Portuguese => "portuguese",
+            Self::Spanish => "spanish",
+        }
     }
 }
 
@@ -39,6 +47,21 @@ impl From<Language> for BuiltInLanguage {
             Language::Korean => Self::Korean,
             Language::Portuguese => Self::Portuguese,
             Language::Spanish => Self::Spanish,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::ValueEnum;
+
+    use super::Language;
+
+    #[test]
+    fn names_match_clap_possible_values() {
+        for &language in Language::value_variants() {
+            let expected = language.to_possible_value().expect("all languages have a name");
+            assert_eq!(language.name(), expected.get_name());
         }
     }
 }

@@ -2,10 +2,6 @@
 
 A collection of [`BIPs`](https://github.com/bitcoin/bips) crates implemented by rust.
 
-[![](https://deepwiki.com/badge.svg)][deepwiki]
-
-[deepwiki]: https://deepwiki.com/koushiro/rust-bips
-
 ## Crates
 
 | Name                           | Build Status       | Crates.io                                   | Documentation                           |

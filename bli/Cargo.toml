@@ -5,7 +5,6 @@ authors = ["koushiro <koushiro.cqx@gmail.com>"]
 edition = "2024"
 rust-version = "1.87.0"
 license = "Apache-2.0"
-homepage = "https://github.com/koushiro/rust-bips"
 repository = "https://github.com/koushiro/rust-bips"
 
 description = "A CLI for BIP-0032 keys and BIP-0039 mnemonics."
@@ -13,10 +12,6 @@ readme = "README.md"
 documentation = "https://docs.rs/bli"
 keywords = ["bip32", "bip39", "bitcoin", "cli"]
 categories = ["command-line-utilities", "cryptography"]
-
-[package.metadata.docs.rs]
-all-features = true
-rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 anyhow = "1.0"

@@ -1,4 +1,4 @@
-use std::{fmt, path::PathBuf};
+use std::{fmt, path::PathBuf, result::Result as StdResult};
 
 use anyhow::{Result, ensure};
 use bip0039::{AnyMnemonic, BuiltInLanguage, WordCount};
@@ -24,8 +24,7 @@ pub struct Generate {
     #[command(flatten)]
     pub passphrase: Passphrase,
 
-    /// Output format (diagnostics always go to stderr).
-    #[arg(short = 'o', long, value_enum, value_name = "FORMAT", default_value_t = Output::Text)]
+    #[command(flatten)]
     pub output: Output,
 }
 
@@ -42,12 +41,19 @@ pub struct Passphrase {
 
 impl Passphrase {
     pub fn read(&self) -> Result<Zeroizing<String>> {
+        self.read_with(prompt)
+    }
+
+    fn read_with(
+        &self,
+        mut prompt_fn: impl FnMut(&str) -> Result<Zeroizing<String>>,
+    ) -> Result<Zeroizing<String>> {
         if let Some(path) = &self.passphrase_file {
             return read_file(path);
         }
         if self.passphrase_prompt {
-            let passphrase = prompt("Passphrase: ")?;
-            let confirmation = prompt("Confirm passphrase: ")?;
+            let passphrase = prompt_fn("Passphrase: ")?;
+            let confirmation = prompt_fn("Confirm passphrase: ")?;
             ensure!(passphrase == confirmation, "passphrases do not match");
             return Ok(passphrase);
         }
@@ -55,7 +61,7 @@ impl Passphrase {
     }
 }
 
-fn parse_words(value: &str) -> std::result::Result<WordCount, String> {
+fn parse_words(value: &str) -> StdResult<WordCount, String> {
     value
         .parse::<usize>()
         .ok()
@@ -99,5 +105,38 @@ impl Generate {
             language: self.lang,
             words: self.words.as_usize(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use zeroize::Zeroizing;
+
+    use super::Passphrase;
+
+    #[test]
+    fn passphrase_prompt_checks_confirmation_match() {
+        let prompt = Passphrase { passphrase_prompt: true, passphrase_file: None };
+
+        let mut matching = ["secret", "secret"].into_iter();
+        let value = prompt
+            .read_with(|_| Ok(Zeroizing::new(matching.next().unwrap().to_owned())))
+            .expect("matching passphrases should succeed");
+        assert_eq!(value.as_str(), "secret");
+
+        let mut mismatched = ["secret", "different"].into_iter();
+        let err = prompt
+            .read_with(|_| Ok(Zeroizing::new(mismatched.next().unwrap().to_owned())))
+            .expect_err("mismatched passphrases should fail");
+        assert!(err.to_string().contains("passphrases do not match"));
+    }
+
+    #[test]
+    fn passphrase_defaults_to_empty_without_prompt() {
+        let default = Passphrase { passphrase_prompt: false, passphrase_file: None };
+        let value = default
+            .read_with(|_| unreachable!("should not prompt by default"))
+            .expect("default passphrase should succeed");
+        assert!(value.is_empty());
     }
 }
