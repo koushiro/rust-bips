@@ -23,7 +23,7 @@ const SALT_STACK_CAP: usize = 128;
 /// - The salt is `"mnemonic{passphrase}"`, normalized to UTF-8 NFKD.
 pub fn to_seed(normalized_phrase: &str, passphrase: &str) -> [u8; 64] {
     {
-        // Ensure `sha2/zeroize` is enabled so `Hmac<Sha512>` clears its internal SHA-512 state on drop.
+        // Ensure `sha2/zeroize` is enabled so `Hmac<Sha512>` clears its internal state on drop.
         const fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
         assert_zeroize_on_drop::<sha2::block_api::Sha512VarCore>();
     }

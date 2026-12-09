@@ -174,7 +174,7 @@ mod tests {
     fn test_word_count_error_priority_and_invalid_inputs() {
         let lang = StaticLanguage::<English>::new();
 
-        // 25+ words (exceeding MAX_WORD_COUNT) with unknown words must report exact InvalidWordCount.
+        // 25+ words with unknown words must report exact InvalidWordCount.
         for (words, expected) in [
             (vec![], Error::InvalidWordCount(0)),
             (vec!["notaword"; 11], Error::InvalidWordCount(11)),

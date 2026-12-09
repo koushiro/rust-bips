@@ -597,6 +597,7 @@ mod tests {
 
     use super::*;
 
+    #[cfg(feature = "rand")]
     #[test]
     fn test_mnemonic_roundtrip() {
         let mnemonic = <Mnemonic>::generate(WordCount::Words12);
@@ -614,6 +615,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "rand")]
     #[test]
     fn test_any_mnemonic_roundtrip() {
         let english = AnyLanguage::of::<English>();

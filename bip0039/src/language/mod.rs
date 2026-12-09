@@ -5,8 +5,8 @@
 //! - [`Language`] is the compile-time capability trait implemented by wordlists.
 //! - [`AnyLanguage`] provides a lightweight runtime handle to any [`Language`] implementation.
 //! - [`BuiltInLanguage`] enumerates the built-in languages enabled in this build.
-//! - Built-in language marker types (e.g. [`English`]) are enabled via Cargo features and backed
-//!   by crate-private generated wordlists.
+//! - Built-in language marker types (e.g. [`English`]) are enabled via Cargo features and backed by
+//!   crate-private generated wordlists.
 
 use core::{
     any::{self, TypeId},
