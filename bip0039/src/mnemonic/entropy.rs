@@ -2,8 +2,8 @@
 //!
 //! This module contains:
 //! - [`Entropy`]: inline fixed-capacity zeroizing storage for BIP-0039 entropy bytes
-//! - encoding logic to turn BIP-0039 entropy bytes into a normalized mnemonic phrase
-//!   (words joined by single ASCII spaces)
+//! - encoding logic to turn BIP-0039 entropy bytes into a normalized mnemonic phrase (words joined
+//!   by single ASCII spaces)
 //!
 //! Encoding algorithm (BIP-0039):
 //! - Given ENT bits of entropy (ENT ∈ {128,160,192,224,256})
