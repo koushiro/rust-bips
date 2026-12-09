@@ -5,6 +5,7 @@
 - `src/main.rs` is the binary entry point and owns argument parsing, dispatch, diagnostics, and exit status. It embeds `README.md` as the crate documentation.
 - `src/commands/` contains the `generate` (`gen`), `inspect` (`info`), and `derive` commands, including their arguments and output schemas.
 - `src/args/` contains shared `Input`, `Language`, and `Output` types for input selection, language mapping, and text/JSON rendering.
+- `src/key.rs` contains shared BIP-0032 extended key parsing, derivation, encoding, network, and version metadata helpers used by `inspect` and `derive`.
 - Cryptographic operations belong in the sibling `bip0032` and `bip0039` libraries; the CLI handles input validation and presentation.
 - Integration tests live in `tests/cli.rs`; CLI CI is defined in `../.github/workflows/bli.yml`.
 - `bli/` is a standalone binary package with its own `Cargo.lock`; there is no root Cargo workspace.

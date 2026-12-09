@@ -296,6 +296,12 @@ fn inspect_mnemonic_metadata_and_ambiguous_language() {
     );
     let value = success(&["info", "-l", "chinese-traditional", "--output", "json"], chinese);
     assert_eq!(value["languages"], serde_json::json!(["chinese-traditional"]));
+    let japanese = "そつう\u{3000}れきだい\u{3000}ほんやく\u{3000}わかす\u{3000}りくつ\u{3000}ばいか\u{3000}ろせん\u{3000}やちん\u{3000}そつう\u{3000}れきだい\u{3000}ほんやく\u{3000}わかめ";
+    let value = success(&["inspect", "--output", "json"], japanese);
+    assert_eq!(
+        value,
+        serde_json::json!({"type": "mnemonic", "words": 12, "languages": ["japanese"]})
+    );
     let output = run(&["inspect"], MNEMONIC.as_bytes());
     assert!(output.status.success());
     assert!(!String::from_utf8(output.stdout).unwrap().contains(MNEMONIC));
@@ -304,6 +310,7 @@ fn inspect_mnemonic_metadata_and_ambiguous_language() {
 #[test]
 fn inspect_rejects_bad_mnemonics_without_echoing_words() {
     failure(&["inspect"], "abandon about", 1, "12, 15");
+    failure(&["inspect", "--lang", "english"], "abandon", 1, "12, 15");
     let invalid_checksum = ["abandon"; 12].join(" ");
     let unknown_word = MNEMONIC.replace("about", "secret-invalid-word");
     for format in ["text", "json"] {
@@ -318,6 +325,9 @@ fn inspect_rejects_bad_mnemonics_without_echoing_words() {
             assert!(output.stdout.is_empty());
             let diagnostic = String::from_utf8(output.stderr).unwrap();
             assert!(diagnostic.contains("invalid mnemonic"));
+            if language.is_some() {
+                assert!(diagnostic.contains("unknown word"));
+            }
             assert!(!diagnostic.contains("secret-invalid-word"));
             assert!(!diagnostic.contains("abandon"));
         }
@@ -480,21 +490,37 @@ fn derive_network_and_version_preservation() {
 
     type Key = ExtendedPrivateKey<Secp256k1Curve<K256Backend>>;
     let key = ROOT_PRIVATE.parse::<Key>().unwrap();
-    for (private_version, private_prefix, public_prefix) in [
-        (Version::YPRV, "yprv", "ypub"),
-        (Version::ZPRV, "zprv", "zpub"),
-        (Version::UPRV, "uprv", "upub"),
-        (Version::VPRV, "vprv", "vpub"),
+    for (private_version, private_prefix, public_prefix, network) in [
+        (Version::YPRV, "yprv", "ypub", "mainnet"),
+        (Version::YPRV_SHWSH, "Yprv", "Ypub", "mainnet"),
+        (Version::ZPRV, "zprv", "zpub", "mainnet"),
+        (Version::ZPRV_WSH, "Zprv", "Zpub", "mainnet"),
+        (Version::UPRV, "uprv", "upub", "testnet"),
+        (Version::UPRV_SHWSH, "Uprv", "Upub", "testnet"),
+        (Version::VPRV, "vprv", "vpub", "testnet"),
+        (Version::VPRV_WSH, "Vprv", "Vpub", "testnet"),
     ] {
         let input = key.encode_with(private_version).unwrap().to_string();
         let child = success(&["derive", "-p", "0", "--output", "json"], &input);
-        assert!(child["private_key"].as_str().unwrap().starts_with(private_prefix));
-        assert!(child["public_key"].as_str().unwrap().starts_with(public_prefix));
+        let child_private = child["private_key"].as_str().unwrap();
+        let child_public = child["public_key"].as_str().unwrap();
+        assert!(child_private.starts_with(private_prefix));
+        assert!(child_public.starts_with(public_prefix));
+        let private_meta = success(&["inspect", "--output", "json"], child_private);
+        assert_eq!(private_meta["version"], private_prefix);
+        assert_eq!(private_meta["network"], network);
+        let public_meta = success(&["inspect", "--output", "json"], child_public);
+        assert_eq!(public_meta["version"], public_prefix);
+        assert_eq!(public_meta["network"], network);
     }
 }
 
 #[test]
 fn derive_validates_seed_lengths_and_hex() {
+    let uppercase_prefixed = format!("0X{SEED}");
+    let value = success(&["derive", "-p", "m", "--output", "json"], &uppercase_prefixed);
+    assert!(value["private_key"] == ROOT_PRIVATE);
+    assert!(value["public_key"] == ROOT_PUBLIC);
     for bytes in [16, 64] {
         let input = format!("0x{}", "AB".repeat(bytes));
         let value = success(&["derive", "-p", "m", "--output", "json"], &input);
@@ -504,8 +530,10 @@ fn derive_validates_seed_lengths_and_hex() {
         failure(&["derive", "-p", "m"], &format!("0x{}", "ab".repeat(bytes)), 1, "16 to 64 bytes");
     }
     let double_prefixed = format!("0x0x{SEED}");
-    for invalid_hex in ["abcdef0", "0xabcdef0", "0xnot-hex", &double_prefixed] {
-        failure(&["derive", "-p", "m"], invalid_hex, 1, "hex");
+    for invalid_hex in
+        ["abcdef0", "0xabcdef0", "0Xabcdef0", "0xnot-hex", "0Xnot-hex", &double_prefixed]
+    {
+        failure(&["derive", "-p", "m"], invalid_hex, 1, "invalid hex seed");
     }
     failure(&["derive", "-p", "m"], MNEMONIC, 1, "invalid extended key");
 }
@@ -519,16 +547,23 @@ fn input_files_stdin_and_invalid_io() {
     let seed = InputFile::new(format!("{SEED}\n").as_bytes());
     let derived = success(&["derive", "-i", seed.path(), "-p", "m", "--output", "json"], "");
     assert!(derived["private_key"] == ROOT_PRIVATE);
+    // 21,846 * 3 = 65,538 bytes: byte 65,537 splits a 3-byte UTF-8 sequence.
+    let oversized_multibyte = "的".repeat(21_846);
     for command in [vec!["inspect"], vec!["derive", "-p", "m"]] {
         failure(&command, "\n", 1, "input is empty");
         failure(&command, &"x".repeat(65_537), 1, "64 KiB");
+        failure(&command, &oversized_multibyte, 1, "64 KiB");
         let output = run(&command, &[0xff, 0xfe]);
         assert_eq!(output.status.code(), Some(1));
         assert!(output.stdout.is_empty());
+        assert!(String::from_utf8(output.stderr).unwrap().contains("UTF-8"));
     }
+    failure(&["gen", "--passphrase-file", "-"], &oversized_multibyte, 1, "64 KiB");
     let absent = file.0.with_extension("missing");
-    failure(&["inspect", "-i", absent.to_str().unwrap()], "", 1, "error:");
+    let absent_path = absent.to_str().unwrap();
+    failure(&["inspect", "-i", absent_path], "", 1, absent_path);
     let output = run(&["gen", "--passphrase-file", "-"], &[0xff]);
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
+    assert!(String::from_utf8(output.stderr).unwrap().contains("UTF-8"));
 }

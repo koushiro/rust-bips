@@ -4,20 +4,35 @@ use std::{
 };
 
 use anyhow::{Result, anyhow};
-use clap::ValueEnum;
+use clap::{Args, ValueEnum};
 use serde::Serialize;
 
+#[derive(Args)]
+pub struct Output {
+    /// Output format (diagnostics always go to stderr).
+    #[arg(
+        short = 'o',
+        long,
+        value_enum,
+        value_name = "FORMAT",
+        default_value_t = OutputFormat::Text
+    )]
+    pub output: OutputFormat,
+}
+
 #[derive(Clone, Copy, ValueEnum)]
-pub enum Output {
+pub enum OutputFormat {
     Text,
     Json,
 }
 
 impl Output {
-    pub fn write(self, result: &(impl Serialize + fmt::Display)) -> Result<()> {
-        self.write_to(io::stdout().lock(), result)
+    pub fn write(&self, result: &(impl Serialize + fmt::Display)) -> Result<()> {
+        self.output.write_to(io::stdout().lock(), result)
     }
+}
 
+impl OutputFormat {
     fn write_to(
         self,
         mut writer: impl Write,

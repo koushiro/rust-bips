@@ -1,14 +1,17 @@
 use std::{
     fs::File,
     io::{self, IsTerminal, Read},
+    mem,
     path::{Path, PathBuf},
+    str,
 };
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use clap::Args;
 use zeroize::Zeroizing;
 
 const MAX_INPUT_BYTES: u64 = 64 * 1024;
+const INITIAL_INPUT_CAPACITY: usize = 256;
 
 #[derive(Args)]
 pub struct Input {
@@ -30,7 +33,7 @@ impl Input {
 
 pub(crate) fn prompt(message: &str) -> Result<Zeroizing<String>> {
     let text = Zeroizing::new(rpassword::prompt_password(message)?);
-    check_length(&text)?;
+    check_length(text.len())?;
     Ok(text)
 }
 
@@ -38,14 +41,21 @@ pub(crate) fn read_file(path: &Path) -> Result<Zeroizing<String>> {
     if path == Path::new("-") {
         read_text(io::stdin().lock())
     } else {
-        read_text(File::open(path)?)
+        let file =
+            File::open(path).with_context(|| format!("failed to open '{}'", path.display()))?;
+        read_text(file)
     }
 }
 
 fn read_text(reader: impl Read) -> Result<Zeroizing<String>> {
-    let mut text = Zeroizing::new(String::new());
-    reader.take(MAX_INPUT_BYTES + 1).read_to_string(&mut text)?;
-    check_length(&text)?;
+    let mut bytes = Zeroizing::new(Vec::with_capacity(INITIAL_INPUT_CAPACITY));
+    reader.take(MAX_INPUT_BYTES + 1).read_to_end(&mut bytes)?;
+    check_length(bytes.len())?;
+    str::from_utf8(&bytes).map_err(|_| anyhow!("input is not valid UTF-8"))?;
+
+    // Move the validated buffer into `Zeroizing<String>` without copying; `bytes` drops empty.
+    let raw = mem::take(&mut *bytes);
+    let mut text = Zeroizing::new(String::from_utf8(raw).expect("input was validated as UTF-8"));
     // Strip one transport line ending, not whitespace that may belong to a passphrase.
     if text.ends_with('\n') {
         text.pop();
@@ -56,7 +66,7 @@ fn read_text(reader: impl Read) -> Result<Zeroizing<String>> {
     Ok(text)
 }
 
-fn check_length(text: &str) -> Result<()> {
-    ensure!(text.len() as u64 <= MAX_INPUT_BYTES, "input exceeds the 64 KiB limit");
+fn check_length(len: usize) -> Result<()> {
+    ensure!(len as u64 <= MAX_INPUT_BYTES, "input exceeds the 64 KiB limit");
     Ok(())
 }
