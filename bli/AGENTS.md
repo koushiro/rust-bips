@@ -3,8 +3,8 @@
 ## Project Structure & Module Organization
 
 - `src/main.rs` is the binary entry point and owns argument parsing, dispatch, diagnostics, and exit status. It embeds `README.md` as the crate documentation.
-- `src/commands/` contains the `generate` (`gen`), `inspect` (`info`), and `derive` commands, including their arguments and output schemas.
-- `src/args/` contains shared `Input`, `Language`, and `Output` types for input selection, language mapping, and text/JSON rendering.
+- `src/commands/` contains the `generate` (`gen`), `seed`, `inspect` (`info`), and `derive` commands, including their arguments and output schemas.
+- `src/args/` contains shared `Input`, `Language`, `Output`, and `Passphrase` types for input selection, language mapping, passphrase reading, and text/JSON rendering.
 - `src/key.rs` contains shared BIP-0032 extended key parsing, derivation, encoding, network, and version metadata helpers used by `inspect` and `derive`.
 - Cryptographic operations belong in the sibling `bip0032` and `bip0039` libraries; the CLI handles input validation and presentation.
 - Integration tests live in `tests/cli.rs`; CLI CI is defined in `../.github/workflows/bli.yml`.
@@ -50,7 +50,7 @@
 - Generation JSON intentionally includes the actual passphrase, and derivation from seed/private-key input intentionally outputs private keys; keep these results out of shared logs.
 - Reuse test helpers that capture raw process output; avoid assertions that dump secret-bearing output on failure.
 - File/stdin input is UTF-8, limited to 64 KiB, and read through EOF. Remove exactly one trailing LF or CRLF and preserve other passphrase whitespace.
-- `--passphrase-prompt` reads hidden input twice; `--passphrase-file -` reads stdin through EOF. Generation defaults to an empty passphrase.
+- `--passphrase-prompt` reads hidden input twice; `--passphrase-file -` reads stdin through EOF. Generation and `seed` default to an empty passphrase, and `seed` rejects reading both mnemonic and passphrase from stdin.
 - Prefer `Zeroizing` for owned secret buffers and avoid unnecessary copies. Replace errors containing secret input with safe messages without retaining their original cause.
 
 ## Release Notes
