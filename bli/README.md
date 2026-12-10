@@ -163,12 +163,12 @@ bli derive --input seed.hex --path m --network testnet
 
 Input type is detected automatically:
 
-- **Hex seed:** 16–64 bytes, with an optional `0x` prefix. Outputs both private and public extended keys.
+- **Hex seed:** 16–64 bytes, with an optional `0x` or `0X` prefix. Outputs both private and public extended keys.
 - **Extended private key:** outputs both private and public child extended keys.
 - **Extended public key:** outputs only a public child extended key; hardened derivation is rejected.
 
 There are no `--from` or `--private` flags. Mnemonics and passphrases are not
-accepted by `derive`.
+accepted by `derive`; use `bli seed` to derive a hex seed from a mnemonic first.
 
 An absolute path, such as `m/0'/1`, requires a master key (depth zero). A relative
 path, such as `0/1`, starts at the supplied key. `--path m` returns the master

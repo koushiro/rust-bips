@@ -42,7 +42,7 @@ impl Key {
                 .map(|(key, version)| Self::Public(key, version))
                 .map_err(|_| anyhow!("invalid extended public key data")),
             Err(err) if err.kind() == ErrorKind::InvalidKeyData => {
-                Err(anyhow!("invalid extended private key data"))
+                Err(anyhow!("invalid extended key data"))
             },
             Err(_) => Err(anyhow!("invalid extended key encoding, checksum, or metadata")),
         }
