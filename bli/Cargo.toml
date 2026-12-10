@@ -15,7 +15,7 @@ categories = ["command-line-utilities", "cryptography"]
 
 [dependencies]
 anyhow = "1.0"
-bip0032 = { version = "0.2", path = "../bip0032" }
+bip0032 = { version = "0.3", path = "../bip0032" }
 bip0039 = { version = "0.14", path = "../bip0039", features = ["all-languages"] }
 clap = { version = "4.5", features = ["derive"] }
 const-hex = "1.17"

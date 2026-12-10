@@ -83,7 +83,7 @@ pub(crate) fn hmac_sha512_split(
     f: impl FnOnce(&mut Hmac<Sha512>),
 ) -> (Zeroizing<[u8; 32]>, Zeroizing<[u8; 32]>) {
     {
-        // Ensure `sha2/zeroize` is enabled so `Hmac<Sha512>` clears its internal SHA-512 state on drop.
+        // Ensure `sha2/zeroize` is enabled so `Hmac<Sha512>` clears its internal state on drop.
         const fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
         assert_zeroize_on_drop::<sha2::block_api::Sha512VarCore>();
     }
