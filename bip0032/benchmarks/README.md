@@ -1,7 +1,7 @@
 # Benchmarks
 
 - Hardware: Apple M1 Pro
-- Toolchain: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+- Toolchain: rustc 1.100.0 (0ef1bc386 2026-11-09)
 
 ## Master key generation
 
@@ -12,15 +12,15 @@ cargo bench --bench keygen -- --quiet
 
 ```text
 keygen/bitcoin (secp256k1)
-                        time:   [1.0936 µs 1.1494 µs 1.2206 µs]
+                        time:   [1.0563 µs 1.0600 µs 1.0646 µs]
 keygen/coins-bip32 (k256::ecdsa)
-                        time:   [21.978 µs 22.261 µs 22.685 µs]
-keygen/bip32 (k256)     time:   [439.92 ns 443.27 ns 448.42 ns]
+                        time:   [21.713 µs 21.776 µs 21.847 µs]
+keygen/bip32 (k256)     time:   [439.47 ns 441.10 ns 442.91 ns]
 keygen/bip32 (k256::ecdsa)
-                        time:   [21.914 µs 22.199 µs 22.664 µs]
-keygen/bip0032 (k256)   time:   [487.21 ns 493.14 ns 501.32 ns]
+                        time:   [22.323 µs 22.502 µs 22.717 µs]
+keygen/bip0032 (k256)   time:   [474.28 ns 476.04 ns 477.99 ns]
 keygen/bip0032 (secp256k1)
-                        time:   [478.26 ns 485.99 ns 496.15 ns]
+                        time:   [463.42 ns 466.47 ns 470.44 ns]
 ```
 
 ## Derivation
@@ -32,15 +32,15 @@ cargo bench --bench derive -- --quiet
 
 ```text
 derive/bitcoin (secp256k1)
-                        time:   [141.82 µs 144.47 µs 147.62 µs]
+                        time:   [137.55 µs 137.94 µs 138.37 µs]
 derive/coins-bip32 (k256::ecdsa)
-                        time:   [114.23 µs 116.89 µs 120.48 µs]
-derive/bip32 (k256)     time:   [174.95 µs 179.27 µs 187.20 µs]
+                        time:   [110.84 µs 111.12 µs 111.44 µs]
+derive/bip32 (k256)     time:   [174.60 µs 175.70 µs 176.88 µs]
 derive/bip32 (k256::ecdsa)
-                        time:   [112.05 µs 112.81 µs 113.79 µs]
-derive/bip0032 (k256)   time:   [67.443 µs 68.120 µs 68.962 µs]
+                        time:   [110.01 µs 110.39 µs 110.78 µs]
+derive/bip0032 (k256)   time:   [66.432 µs 66.672 µs 66.940 µs]
 derive/bip0032 (secp256k1)
-                        time:   [111.13 µs 112.13 µs 113.49 µs]
+                        time:   [109.64 µs 109.94 µs 110.29 µs]
 ```
 
 ## Serialization
@@ -54,17 +54,17 @@ cargo bench --bench xprv_decode -- --quiet
 
 ```text
 xprv_decode/bitcoin (secp256k1)
-                        time:   [9.9148 µs 9.9730 µs 10.041 µs]
+                        time:   [9.7649 µs 9.8148 µs 9.8718 µs]
 xprv_decode/coins-bip32 (k256::ecdsa)
-                        time:   [26.566 µs 26.926 µs 27.361 µs]
+                        time:   [26.723 µs 28.075 µs 29.849 µs]
 xprv_decode/bip32 (k256)
-                        time:   [5.4723 µs 5.4875 µs 5.5059 µs]
+                        time:   [5.4913 µs 5.5695 µs 5.6672 µs]
 xprv_decode/bip32 (k256::ecdsa)
-                        time:   [26.704 µs 26.800 µs 26.905 µs]
+                        time:   [26.865 µs 26.963 µs 27.065 µs]
 xprv_decode/bip0032 (k256)
-                        time:   [5.4970 µs 5.5307 µs 5.5800 µs]
+                        time:   [5.4891 µs 5.5812 µs 5.7322 µs]
 xprv_decode/bip0032 (secp256k1)
-                        time:   [5.5932 µs 5.8313 µs 6.2373 µs]
+                        time:   [5.4810 µs 5.5129 µs 5.5480 µs]
 ```
 
 ### xprv encode
@@ -76,17 +76,17 @@ cargo bench --bench xprv_encode -- --quiet
 
 ```text
 xprv_encode/bitcoin (secp256k1)
-                        time:   [9.4838 µs 9.6023 µs 9.7743 µs]
+                        time:   [9.5165 µs 9.6177 µs 9.7362 µs]
 xprv_encode/coins-bip32 (k256::ecdsa)
-                        time:   [8.6298 µs 8.6612 µs 8.6960 µs]
+                        time:   [8.7292 µs 8.7972 µs 8.8728 µs]
 xprv_encode/bip32 (k256)
-                        time:   [9.1372 µs 9.1920 µs 9.2670 µs]
+                        time:   [9.4906 µs 9.5719 µs 9.6701 µs]
 xprv_encode/bip32 (k256::ecdsa)
-                        time:   [9.1728 µs 9.2284 µs 9.2922 µs]
+                        time:   [9.4560 µs 9.5333 µs 9.6387 µs]
 xprv_encode/bip0032 (k256)
-                        time:   [9.1265 µs 9.2565 µs 9.4601 µs]
+                        time:   [9.3441 µs 9.3766 µs 9.4135 µs]
 xprv_encode/bip0032 (secp256k1)
-                        time:   [9.1011 µs 9.1372 µs 9.1790 µs]
+                        time:   [9.6032 µs 9.9787 µs 10.424 µs]
 ```
 
 ### xpub decode
@@ -98,17 +98,17 @@ cargo bench --bench xpub_decode -- --quiet
 
 ```text
 xpub_decode/bitcoin (secp256k1)
-                        time:   [13.777 µs 13.927 µs 14.129 µs]
+                        time:   [14.005 µs 14.681 µs 16.042 µs]
 xpub_decode/coins-bip32 (k256::ecdsa)
-                        time:   [10.066 µs 10.307 µs 10.681 µs]
+                        time:   [10.091 µs 10.142 µs 10.198 µs]
 xpub_decode/bip32 (k256)
-                        time:   [10.483 µs 10.560 µs 10.650 µs]
+                        time:   [10.624 µs 10.743 µs 10.935 µs]
 xpub_decode/bip32 (k256::ecdsa)
-                        time:   [10.501 µs 10.614 µs 10.770 µs]
+                        time:   [10.747 µs 10.824 µs 10.915 µs]
 xpub_decode/bip0032 (k256)
-                        time:   [10.470 µs 10.557 µs 10.692 µs]
+                        time:   [10.758 µs 11.133 µs 11.625 µs]
 xpub_decode/bip0032 (secp256k1)
-                        time:   [9.2781 µs 9.3197 µs 9.3632 µs]
+                        time:   [9.3966 µs 9.8637 µs 10.653 µs]
 ```
 
 ### xpub encode
@@ -120,15 +120,15 @@ cargo bench --bench xpub_encode -- --quiet
 
 ```text
 xpub_encode/bitcoin (secp256k1)
-                        time:   [9.7982 µs 10.230 µs 10.932 µs]
+                        time:   [9.4169 µs 9.5955 µs 9.8675 µs]
 xpub_encode/coins-bip32 (k256::ecdsa)
-                        time:   [8.7006 µs 8.7331 µs 8.7743 µs]
+                        time:   [8.6504 µs 8.6845 µs 8.7241 µs]
 xpub_encode/bip32 (k256)
-                        time:   [9.0249 µs 9.0519 µs 9.0861 µs]
+                        time:   [9.1380 µs 9.1832 µs 9.2342 µs]
 xpub_encode/bip32 (k256::ecdsa)
-                        time:   [9.0894 µs 9.1189 µs 9.1487 µs]
+                        time:   [9.1299 µs 9.2361 µs 9.3956 µs]
 xpub_encode/bip0032 (k256)
-                        time:   [9.7583 µs 10.722 µs 12.235 µs]
+                        time:   [9.1339 µs 9.2158 µs 9.3195 µs]
 xpub_encode/bip0032 (secp256k1)
-                        time:   [9.1195 µs 9.1651 µs 9.2288 µs]
+                        time:   [9.2264 µs 9.3606 µs 9.5293 µs]
 ```
