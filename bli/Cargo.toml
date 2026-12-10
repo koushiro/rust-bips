@@ -1,6 +1,6 @@
 [package]
 name = "bli"
-version = "0.0.1"
+version = "0.0.2"
 authors = ["koushiro <koushiro.cqx@gmail.com>"]
 edition = "2024"
 rust-version = "1.87.0"
